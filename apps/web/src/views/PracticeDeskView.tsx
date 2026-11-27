@@ -281,7 +281,7 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
             </span>
             <span className="text-[11px] text-zinc-400 ml-1">min coverage</span>
           </div>
-          <div className="text-[11px] text-zinc-400 mt-1">Guaranteed minimum across all open nodes</div>
+          <div className="text-[11px] text-zinc-400 mt-1">Lowest coverage among areas with need</div>
         </div>
       </div>
 
