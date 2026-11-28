@@ -106,19 +106,22 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   }, [role, hasStagedChanges]);
 
   return (
-    <div className="min-h-screen bg-zinc-50 flex flex-col md:flex-row antialiased text-zinc-900 font-sans">
+    <div className="min-h-screen flex flex-col md:flex-row antialiased text-zinc-900 font-sans">
       {/* =========================================
           DESKTOP SIDEBAR NAVIGATION (Stripe / Linear style)
           ========================================= */}
-      <aside className="hidden md:flex flex-col w-64 bg-white border-r border-zinc-200 shrink-0">
+      <aside className="fs-sidebar hidden md:flex flex-col w-64 shrink-0 md:sticky md:top-0 md:h-screen">
         {/* Brand & Organization */}
-        <div className="p-5 border-b border-zinc-100 flex flex-col space-y-1">
-          <FairShareLogo size="md" />
-          <div className="mt-3 pt-3 border-t border-zinc-100">
-            <span className="text-[10px] uppercase tracking-wider font-semibold text-zinc-400 block font-mono">
-              Authority Tenant
+        <div className="p-5 border-b border-white/10 flex flex-col space-y-1">
+          <div className="flex items-center gap-2.5">
+            <FairShareIcon size={34} />
+            <span className="font-display text-xl font-bold tracking-tight text-white">FairShare</span>
+          </div>
+          <div className="mt-3 pt-3 border-t border-white/10">
+            <span className="text-[10px] uppercase tracking-wider font-semibold text-[var(--fs-marigold)] block">
+              Organization
             </span>
-            <span className="text-xs font-medium text-zinc-800 line-clamp-1 mt-0.5">
+            <span className="text-xs font-medium text-emerald-50/90 line-clamp-1 mt-0.5">
               {currentUser?.agency || organizationName}
             </span>
           </div>
@@ -133,18 +136,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <button
                 key={item.id}
                 onClick={() => setActivePage(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
-                  isActive
-                    ? "bg-emerald-50 text-emerald-800 font-semibold"
-                    : "text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100/70"
-                }`}
+                aria-current={isActive ? "page" : undefined}
+                className={`fs-nav-item w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-[13px] transition-colors ${isActive ? "font-semibold" : "font-medium"}`}
               >
                 <div className="flex items-center space-x-2.5">
-                  <Icon
-                    className={`w-4 h-4 ${
-                      isActive ? "text-emerald-600" : "text-zinc-400 group-hover:text-zinc-600"
-                    }`}
-                  />
+                  <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
                 </div>
                 {item.badge && (
@@ -158,18 +154,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         </nav>
 
         {/* Operational Status & Footer */}
-        <div className="p-4 border-t border-zinc-100 bg-zinc-50/50 space-y-2.5">
+        <div className="p-4 border-t border-white/10 space-y-2.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-zinc-600 font-medium flex items-center">
+            <span className="text-emerald-50/80 font-medium flex items-center">
               <span className={`w-2 h-2 rounded-full mr-2 ${browserOnline ? "bg-emerald-500" : "bg-rose-500"}`} />
               {browserOnline ? "Network Online" : "Offline (preview only)"}
             </span>
-            <span className="text-[11px] text-zinc-400 font-mono">Cycle W46</span>
+            <span className="text-[11px] text-emerald-50/50 font-mono">Cycle W46</span>
           </div>
 
-          <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-2 border-t border-zinc-200/70">
-            <span>Official Register:</span>
-            <span className="font-mono font-bold text-emerald-700">Rev {authoritativeRevision}</span>
+          <div className="flex items-center justify-between text-[11px] text-emerald-50/60 pt-2 border-t border-white/10">
+            <span>Official plan:</span>
+            <span className="font-mono font-bold text-[var(--fs-marigold)]">Revision {authoritativeRevision}</span>
           </div>
         </div>
       </aside>
@@ -179,7 +175,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           ========================================= */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Command Bar */}
-        <header className="bg-white border-b border-zinc-200 h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 shrink-0 sticky top-0 z-30">
+        <header className="bg-white/85 backdrop-blur-md border-b border-zinc-200/80 h-16 flex items-center justify-between px-4 sm:px-6 lg:px-8 shrink-0 sticky top-0 z-30">
           <div className="flex items-center space-x-3">
             {/* Mobile menu toggle & brand icon */}
             <div className="flex items-center space-x-2 md:hidden">

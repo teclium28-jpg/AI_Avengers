@@ -58,7 +58,7 @@ export const AuditLedgerView: React.FC = () => {
   return (
     <div className="space-y-6 pb-16">
       {/* Header bar */}
-      <div className="bg-white rounded-xl border border-zinc-200 p-6 shadow-sm">
+      <div className="fs-banner bg-white rounded-xl border border-zinc-200 p-6 shadow-sm">
         <h1 className="text-xl font-bold text-zinc-950 font-sans">
           Decision Receipts & Audit Trail
         </h1>

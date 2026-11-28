@@ -7,6 +7,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
+        display: ['"Bricolage Grotesque"', 'Geist', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'sans-serif'],
         sans: [
           'Geist',
           '-apple-system',

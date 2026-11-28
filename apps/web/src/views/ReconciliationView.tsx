@@ -46,7 +46,7 @@ export const ReconciliationView: React.FC<ReconciliationViewProps> = ({ onOpenRe
   return (
     <div className="space-y-6 pb-16">
       {/* Header & Export controls */}
-      <div className="bg-white rounded-xl border border-zinc-200 p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="fs-banner bg-white rounded-xl border border-zinc-200 p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-zinc-950 font-sans">
             Deliveries: Sent, Received and Collected

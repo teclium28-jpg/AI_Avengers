@@ -5,30 +5,44 @@ import {
   User,
   KeyRound,
   Building2,
-  CheckCircle2,
   AlertCircle,
   Eye,
   EyeOff,
-  ShieldCheck,
   HeartHandshake,
   SlidersHorizontal,
+  Scale,
+  Truck,
+  ShieldCheck,
 } from "lucide-react";
-import { FairShareLogo } from "../components/brand/FairShareLogo";
-import { useAuth, OFFICIAL_USERS } from "../context/AuthContext";
+import { FairShareIcon } from "../components/brand/FairShareLogo";
+import { useAuth } from "../context/AuthContext";
+
+/** Sign-in choices are shown by role, not by person. */
+const ROLES = [
+  { username: "swayam", title: "Coordinator", detail: "Plans and publishes", Icon: SlidersHorizontal },
+  { username: "sunita", title: "Depot Staff", detail: "Confirms deliveries", Icon: Building2 },
+  { username: "farhan", title: "Community Partner", detail: "Sends requests", Icon: HeartHandshake },
+] as const;
+
+const POINTS = [
+  { Icon: Scale, title: "Fair, whole-kit plans", text: "Each next kit goes to the area with the lowest share of its need." },
+  { Icon: Truck, title: "Tracked to every family", text: "Sent, received and collected, with gaps flagged for review." },
+  { Icon: ShieldCheck, title: "Every decision on record", text: "A receipt with a fingerprint that proves nothing was changed." },
+];
 
 export const LoginView: React.FC = () => {
   const { loginWithCredentials } = useAuth();
 
-  const [selectedUserKey, setSelectedUserKey] = useState<string>("swayam");
+  const [selected, setSelected] = useState<string>("swayam");
   const [identifier, setIdentifier] = useState<string>("swayam");
   const [password, setPassword] = useState<string>("");
   const [showPassword, setShowPassword] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  const handleSelectQuickUser = (userKey: string) => {
-    setSelectedUserKey(userKey);
-    setIdentifier(userKey);
+  const chooseRole = (username: string) => {
+    setSelected(username);
+    setIdentifier(username);
     setPassword("");
     setError(null);
   };
@@ -37,184 +51,158 @@ export const LoginView: React.FC = () => {
     e.preventDefault();
     setError(null);
     setIsSubmitting(true);
-
     try {
       const res = await loginWithCredentials(identifier, password);
-      if (!res.success) {
-        setError(res.error || "Authentication failed.");
-      }
+      if (!res.success) setError(res.error || "Sign-in failed.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-zinc-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8 antialiased selection:bg-emerald-500/20 selection:text-emerald-900 font-sans">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <div className="flex justify-center mb-4">
-          <FairShareLogo size="lg" showTagline={false} />
+    <div className="min-h-screen grid lg:grid-cols-[1.05fr_1fr] bg-[var(--fs-paper)] font-sans antialiased">
+      {/* Story panel */}
+      <section className="fs-hero-panel relative overflow-hidden text-white px-8 py-10 lg:px-14 lg:py-14 flex flex-col justify-between gap-10">
+        <div className="flex items-center gap-3">
+          <FairShareIcon size={40} />
+          <span className="font-display text-2xl font-bold tracking-tight">FairShare</span>
         </div>
-        <h2 className="text-xl font-bold tracking-tight text-zinc-950 font-sans">
-          Sign in to FairShare
-        </h2>
-        <p className="mt-1 text-xs text-zinc-500">
-          Fair, explainable food allocation for relief coordinators
-        </p>
-      </div>
 
-      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-lg px-4">
-        <div className="bg-white py-8 px-6 sm:px-8 border border-zinc-200/80 rounded-2xl shadow-sm space-y-6">
+        <div className="space-y-6 max-w-xl">
+          <span className="inline-flex items-center gap-2 rounded-full bg-white/10 border border-white/15 px-3 py-1 text-[11px] font-semibold tracking-wide uppercase text-[var(--fs-marigold)]">
+            DataNova 2026 · Food relief
+          </span>
+          <h1 className="font-display text-4xl lg:text-5xl font-extrabold leading-[1.05] tracking-tight">
+            Fair food.
+            <br />
+            <span className="text-[var(--fs-marigold)]">Clear decisions.</span>
+          </h1>
+          <p className="text-sm lg:text-base text-emerald-50/80 leading-relaxed">
+            When there isn't enough food for everyone, FairShare splits it fairly, explains who is still short and why,
+            and shows which change helps the people who need it most.
+          </p>
+          <ul className="grid gap-4 pt-2">
+            {POINTS.map(({ Icon, title, text }) => (
+              <li key={title} className="flex gap-3">
+                <span className="shrink-0 w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center">
+                  <Icon className="w-4 h-4 text-[var(--fs-marigold)]" />
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold">{title}</span>
+                  <span className="block text-xs text-emerald-50/70">{text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <p className="text-[11px] text-emerald-50/50">Sample data: real Indian district names, simulated quantities.</p>
+      </section>
+
+      {/* Sign-in panel */}
+      <section className="flex items-center justify-center px-5 py-10 sm:px-10">
+        <div className="w-full max-w-md space-y-7">
+          <div className="space-y-1.5">
+            <h2 className="font-display text-3xl font-bold tracking-tight text-zinc-950">Sign in to FairShare</h2>
+            <p className="text-sm text-zinc-500">Fair, explainable food allocation for relief coordinators</p>
+          </div>
+
           {error && (
-            <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start space-x-2.5">
+            <div role="alert" className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-sm flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* Quick Select Profile Tabs */}
-          <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 font-mono text-center">
-              Sign in as
-            </label>
-            <div className="grid grid-cols-3 gap-2 p-1.5 bg-zinc-100 rounded-xl">
-              {OFFICIAL_USERS.map((user) => {
-                const isSelected = selectedUserKey === user.username;
-                const icon =
-                  user.role === "admin" ? (
-                    <SlidersHorizontal className="w-4 h-4 mb-1 text-emerald-600" />
-                  ) : user.role === "hub_operator" ? (
-                    <Building2 className="w-4 h-4 mb-1 text-blue-600" />
-                  ) : (
-                    <HeartHandshake className="w-4 h-4 mb-1 text-amber-600" />
-                  );
-
+          <fieldset className="space-y-2">
+            <legend className="text-xs font-semibold uppercase tracking-wider text-zinc-500 mb-2">Sign in as</legend>
+            <div className="grid grid-cols-3 gap-2">
+              {ROLES.map(({ username, title, detail, Icon }) => {
+                const active = selected === username;
                 return (
                   <button
-                    key={user.id}
+                    key={username}
                     type="button"
-                    onClick={() => handleSelectQuickUser(user.username)}
-                    className={`py-2 px-2 rounded-lg text-xs font-semibold flex flex-col items-center justify-center transition-all ${
-                      isSelected
-                        ? "bg-white text-zinc-950 shadow-sm"
-                        : "text-zinc-600 hover:text-zinc-900"
+                    aria-pressed={active}
+                    onClick={() => chooseRole(username)}
+                    className={`rounded-2xl border p-3 text-left transition-all ${
+                      active
+                        ? "border-[var(--fs-forest)] bg-[var(--fs-forest)] text-white shadow-lg shadow-emerald-900/20"
+                        : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300 hover:shadow-sm"
                     }`}
                   >
-                    {icon}
-                    <span className="font-sans font-bold text-xs">{user.name.split(" ").find((w) => !w.endsWith(".")) ?? user.name}</span>
-                    <span className="text-[10px] text-zinc-400 capitalize mt-0.5">
-                      {user.role === "admin"
-                        ? "Admin"
-                        : user.role === "hub_operator"
-                        ? "Depot CTR-B"
-                        : "NGO Ward B"}
-                    </span>
+                    <Icon className={`w-4 h-4 mb-2 ${active ? "text-[var(--fs-marigold)]" : "text-emerald-700"}`} />
+                    <span className="block text-xs font-bold leading-tight">{title}</span>
+                    <span className={`block text-[10px] mt-0.5 leading-tight ${active ? "text-emerald-50/80" : "text-zinc-500"}`}>{detail}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
+          </fieldset>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Username / Email field */}
             <div>
-              <label className="block text-xs font-semibold text-zinc-700 mb-1">
-                Username or Official Email
-              </label>
-              <div className="relative rounded-lg shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
-                  <User className="w-4 h-4" />
-                </div>
+              <label htmlFor="login-user" className="block text-xs font-semibold text-zinc-700 mb-1.5">Username or email</label>
+              <div className="relative">
+                <User className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="login-user"
                   type="text"
                   required
+                  autoComplete="username"
                   value={identifier}
                   onChange={(e) => {
                     setIdentifier(e.target.value);
-                    const matched = OFFICIAL_USERS.find(
-                      (u) => u.username.toLowerCase() === e.target.value.toLowerCase()
-                    );
-                    if (matched) setSelectedUserKey(matched.username);
+                    const match = ROLES.find((r) => r.username === e.target.value.trim().toLowerCase());
+                    if (match) setSelected(match.username);
                   }}
-                  placeholder="e.g. swayam, sunita, farhan"
-                  className="block w-full pl-9 pr-3 py-2 text-xs border border-zinc-300 rounded-lg focus:ring-1 focus:ring-emerald-500 text-zinc-900 placeholder:text-zinc-400"
+                  placeholder="e.g. swayam"
+                  className="block w-full pl-10 pr-3 py-3 text-sm bg-white border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/40 focus:border-emerald-600 text-zinc-900"
                 />
               </div>
             </div>
 
-            {/* Password Field */}
             <div>
-              <div className="flex justify-between items-center mb-1">
-                <label className="block text-xs font-semibold text-zinc-700">
-                  Access Password
-                </label>
-              </div>
-              <div className="relative rounded-lg shadow-sm">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-zinc-400">
-                  <KeyRound className="w-4 h-4" />
-                </div>
+              <label htmlFor="login-password" className="block text-xs font-semibold text-zinc-700 mb-1.5">Password</label>
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
+                  id="login-password"
                   type={showPassword ? "text" : "password"}
                   required
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter access password"
-                  className="block w-full pl-9 pr-9 py-2 text-xs border border-zinc-300 rounded-lg focus:ring-1 focus:ring-emerald-500 text-zinc-900 font-mono"
+                  className="block w-full pl-10 pr-11 py-3 text-sm bg-white border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-600/40 focus:border-emerald-600 text-zinc-900"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-zinc-400 hover:text-zinc-600"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute inset-y-0 right-0 pr-3.5 flex items-center text-zinc-400 hover:text-zinc-700"
                 >
                   {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
 
-            {/* Selected User Info Banner */}
-            {OFFICIAL_USERS.find((u) => u.username === selectedUserKey) && (
-              <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-200 text-xs flex items-center space-x-2.5">
-                <div
-                  className={`w-7 h-7 rounded-full flex items-center justify-center text-white text-[11px] font-bold ${
-                    OFFICIAL_USERS.find((u) => u.username === selectedUserKey)?.avatarColor
-                  }`}
-                >
-                  {OFFICIAL_USERS.find((u) => u.username === selectedUserKey)?.name[0]}
-                </div>
-                <div className="truncate">
-                  <div className="font-semibold text-zinc-900">
-                    {OFFICIAL_USERS.find((u) => u.username === selectedUserKey)?.name}
-                  </div>
-                  <div className="text-[11px] text-zinc-500">
-                    {OFFICIAL_USERS.find((u) => u.username === selectedUserKey)?.roleTitle} •{" "}
-                    {OFFICIAL_USERS.find((u) => u.username === selectedUserKey)?.agency}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Submit Button */}
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full inline-flex items-center justify-center py-2.5 px-4 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-sm font-bold text-[var(--fs-forest)] bg-[var(--fs-marigold)] hover:brightness-105 shadow-md shadow-amber-600/20 transition disabled:opacity-60"
             >
-              <Lock className="w-3.5 h-3.5 mr-2" />
-              {isSubmitting ? "Authenticating..." : "Sign In"}
-              <ArrowRight className="w-3.5 h-3.5 ml-2" />
+              <Lock className="w-4 h-4" />
+              {isSubmitting ? "Signing in..." : "Sign In"}
+              <ArrowRight className="w-4 h-4" />
             </button>
           </form>
 
-          <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 text-center">
+          <p className="text-xs text-zinc-500 border-t border-zinc-200 pt-4">
             Demo accounts for evaluation. In production, every sign-in is verified by the server.
           </p>
-
-          {/* Institutional Compliance Notice */}
-          <div className="pt-4 border-t border-zinc-100 flex items-center justify-center space-x-1.5 text-[11px] text-zinc-400 font-mono">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Every decision is recorded with a verifiable receipt</span>
-          </div>
         </div>
-      </div>
+      </section>
     </div>
   );
 };
