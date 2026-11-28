@@ -1,5 +1,11 @@
 import React, { useState } from "react";
-import { AlertCircle, CheckCircle2, Lock, RefreshCw, X, AlertTriangle, ShieldAlert } from "lucide-react";
+import {
+  CheckCircle2,
+  Lock,
+  X,
+  AlertTriangle,
+  ShieldAlert,
+} from "lucide-react";
 import { useOperational } from "../../context/OperationalContext";
 import { useAuth } from "../../context/AuthContext";
 
@@ -8,7 +14,10 @@ interface ReviewAcceptModalProps {
   onClose: () => void;
 }
 
-export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, onClose }) => {
+export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({
+  isOpen,
+  onClose,
+}) => {
   const {
     authoritativeRevision,
     authoritativeStock,
@@ -16,7 +25,9 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
     authoritativeCenters,
     stagedCenters,
     publishAuthoritativePlan,
-    resetStudioToAuthoritative,
+    hasStagedChanges,
+    previewError,
+    periodName,
   } = useOperational();
 
   const { currentUser } = useAuth();
@@ -24,7 +35,7 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
 
   const [justification, setJustification] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [idempotencyKey] = useState<string>(() => crypto.randomUUID());
+  const [error, setError] = useState("");
 
   if (!isOpen) return null;
 
@@ -35,12 +46,12 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
     if (orig) {
       if (orig.configuredCapacity !== sc.configuredCapacity) {
         overrides.push(
-          `${sc.centerName}: Handling capacity changed from ${orig.configuredCapacity} to ${sc.configuredCapacity} kits`
+          `${sc.centerName}: Handling capacity changed from ${orig.configuredCapacity} to ${sc.configuredCapacity} kits`,
         );
       }
       if (orig.operatingStatus !== sc.operatingStatus) {
         overrides.push(
-          `${sc.centerName}: Operating status changed from "${orig.operatingStatus}" to "${sc.operatingStatus}"`
+          `${sc.centerName}: Operating status changed from "${orig.operatingStatus}" to "${sc.operatingStatus}"`,
         );
       }
     }
@@ -53,13 +64,12 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
     if (!canPublish || justification.trim().length < 10) return;
 
     setIsSubmitting(true);
+    setError("");
     try {
-      await publishAuthoritativePlan(justification, idempotencyKey, {
-        actorId: currentUser?.id || "ACT-DIR-01",
-        actorName: currentUser?.name || "Authorized Officer",
-        actorRole: currentUser?.roleTitle || "Operations Coordinator",
-      });
+      await publishAuthoritativePlan(justification);
       onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to accept plan.");
     } finally {
       setIsSubmitting(false);
     }
@@ -85,11 +95,25 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
         </div>
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4 text-xs">
+          {error && (
+            <p role="alert" className="text-rose-700">
+              {error}
+            </p>
+          )}
+          {hasStagedChanges && (
+            <p role="alert">
+              Save confirmed inputs in the studio, then review the recalculated
+              plan before accepting.
+            </p>
+          )}
           {/* Revision lock check */}
           <div className="flex items-center justify-between p-3 bg-zinc-50 rounded-lg border border-zinc-200">
             <span className="text-zinc-600">Target Registration Period:</span>
             <span className="font-mono font-medium text-zinc-900">
-              Cycle 2026-W46 • Locking at <span className="text-emerald-700 font-bold">r{authoritativeRevision}</span>
+              {periodName} • Locking at{" "}
+              <span className="text-emerald-700 font-bold">
+                r{authoritativeRevision}
+              </span>
             </span>
           </div>
 
@@ -119,10 +143,14 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start space-x-2.5 text-amber-800">
               <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
               <div>
-                <span className="font-semibold">Unconfirmed Hypothetical Stock:</span>
+                <span className="font-semibold">
+                  Unconfirmed Hypothetical Stock:
+                </span>
                 <p className="mt-0.5 leading-relaxed">
-                  You have staged {stagedStock} kits ({stagedStock - authoritativeStock} unconfirmed surge kits).
-                  Hypothetical stock cannot become confirmed stock in the official register without warehouse physical verification.
+                  You have staged {stagedStock} kits (
+                  {stagedStock - authoritativeStock} unconfirmed surge kits).
+                  Hypothetical stock cannot become confirmed stock in the
+                  official register without warehouse physical verification.
                 </p>
               </div>
             </div>
@@ -133,9 +161,13 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg flex items-start space-x-2.5 text-amber-900">
               <ShieldAlert className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
               <div>
-                <span className="font-semibold">State Admin Permissions Required:</span>
+                <span className="font-semibold">
+                  State Admin Permissions Required:
+                </span>
                 <p className="mt-0.5 leading-relaxed text-[11px]">
-                  You are signed in as {currentUser?.name} ({currentUser?.roleTitle}). Only State Relief Admin credentials can publish official regulatory revisions.
+                  You are signed in as {currentUser?.name} (
+                  {currentUser?.roleTitle}). Only State Relief Admin credentials
+                  can publish official regulatory revisions.
                 </p>
               </div>
             </div>
@@ -145,7 +177,8 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
           <div className="space-y-1.5">
             <div className="flex justify-between items-center">
               <label className="font-semibold text-zinc-700">
-                Regulatory Decision Justification <span className="text-rose-500">*</span>
+                Regulatory Decision Justification{" "}
+                <span className="text-rose-500">*</span>
               </label>
               <span className="text-[11px] text-zinc-400">
                 {justification.trim().length}/10 chars min
@@ -163,8 +196,7 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
 
           {/* Idempotency Key Tracking */}
           <div className="text-[11px] text-zinc-400 flex items-center justify-between border-t border-zinc-100 pt-3">
-            <span>Idempotency Key:</span>
-            <span className="font-mono text-zinc-600">{idempotencyKey.slice(0, 18)}...</span>
+            <span>Connection retries reuse the original request key.</span>
           </div>
 
           {/* Action buttons */}
@@ -178,11 +210,19 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
             </button>
             <button
               type="submit"
-              disabled={!canPublish || justification.trim().length < 10 || isSubmitting}
+              disabled={
+                !canPublish ||
+                hasStagedChanges ||
+                !!previewError ||
+                justification.trim().length < 10 ||
+                isSubmitting
+              }
               className="inline-flex items-center px-4 py-2 font-semibold text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-50 shadow-sm transition-colors"
             >
               <CheckCircle2 className="w-4 h-4 mr-1.5" />
-              {isSubmitting ? "Committing to Ledger..." : `Publish Revision r${authoritativeRevision + 1}`}
+              {isSubmitting
+                ? "Committing to Ledger..."
+                : `Publish Revision r${authoritativeRevision + 1}`}
             </button>
           </div>
         </form>

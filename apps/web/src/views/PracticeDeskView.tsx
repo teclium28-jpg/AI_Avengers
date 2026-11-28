@@ -3,108 +3,94 @@ import {
   Package,
   Layers,
   TrendingDown,
-  Building,
-  CheckCircle2,
-  Sliders,
   Scale,
   Search,
-  Filter,
-  ArrowRight,
-  AlertTriangle,
-  RotateCcw,
-  SlidersHorizontal,
   Lock,
-  ChevronDown,
 } from "lucide-react";
 import { useOperational } from "../context/OperationalContext";
 import { useAuth } from "../context/AuthContext";
 import { INDIA_REGIONS_CSV, INDIA_STOCK_CSV } from "../lib/indiaSamples";
-import { parseCsv, cleanRegionRows } from "@fairshare/domain";
+import {
+  parseCsv,
+  cleanRegionRows,
+  cleanStockRows,
+  type RawStockRow,
+} from "@fairshare/domain";
 import type { RawRegionRow } from "../types";
 
 interface PracticeDeskViewProps {
   onOpenAcceptModal: () => void;
 }
 
-export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAcceptModal }) => {
+export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({
+  onOpenAcceptModal,
+}) => {
   const { currentUser } = useAuth();
   const role = currentUser?.role || "admin";
 
   const {
     stagedStock,
     setStagedStock,
-    stagedCenters,
     updateCenterCapacity,
-    toggleCenterStatus,
     stagedRegions,
-    updateRegionDemand,
     selectedAlgorithm,
     setSelectedAlgorithm,
-    hasStagedChanges,
     currentPlan,
-    totalStockAvailable,
     totalAllocatedKits,
     totalUnmetKits,
     averageCoveragePct,
-    minCoveragePct,
-    activeCentersCount,
+    comparisonPreview,
     authoritativeRevision,
-    authoritativeStock,
+    previewOnly,
     resetStudioToAuthoritative,
     applyBatchIntake,
+    periodCode,
+    workspace,
   } = useOperational();
 
   const [searchQuery, setSearchQuery] = useState("");
-  const [filterMode, setFilterMode] = useState<"all" | "deficit" | "bound" | "closed">("all");
-  const [editingCapacityId, setEditingCapacityId] = useState<string | null>(null);
+  const [filterMode, setFilterMode] = useState<
+    "all" | "deficit" | "bound" | "closed"
+  >("all");
+  const [editingCapacityId, setEditingCapacityId] = useState<string | null>(
+    null,
+  );
   const [tempCapacityValue, setTempCapacityValue] = useState<number>(0);
   const [showStockModal, setShowStockModal] = useState(false);
   const [tempStockInput, setTempStockInput] = useState(stagedStock.toString());
 
   // Quick Scope Selector
-  const isStatewide = stagedRegions.length > 10;
+  const isStatewide = previewOnly;
 
   const switchToStatewide = () => {
     const raw = parseCsv(INDIA_REGIONS_CSV) as unknown as RawRegionRow[];
     const { rows } = cleanRegionRows(raw);
-    const regions = rows.map((r) => ({
-      regionId: r.regionId,
-      regionName: r.regionName,
-      assignedCenterId: r.centerId,
-      demandKits: r.demandKits,
-      status: r.status === "open" ? ("active" as const) : ("ineligible" as const),
-    }));
-    applyBatchIntake(regions, 15520);
-  };
-
-  const switchToMetropolitan = () => {
+    const [stock] = cleanStockRows(
+      parseCsv(INDIA_STOCK_CSV) as unknown as RawStockRow[],
+    ).rows;
     applyBatchIntake(
-      [
-        {
-          regionId: "A",
-          regionName: "Zone 1 — Northern Wards",
-          assignedCenterId: "CTR-A",
-          demandKits: 60,
-          status: "active",
-        },
-        {
-          regionId: "B",
-          regionName: "Zone 2 — Central Transit Belt",
-          assignedCenterId: "CTR-B",
-          demandKits: 60,
-          status: "active",
-        },
-        {
-          regionId: "C",
-          regionName: "Zone 3 — Coastal Waterfront",
-          assignedCenterId: "CTR-C",
-          demandKits: 60,
-          status: "active",
-        },
-      ],
-      120
+      {
+        periodId: periodCode,
+        stockKits: stock.stockKits,
+        regions: rows.map((r) => ({ ...r, periodId: periodCode })),
+      },
+      null,
     );
   };
+
+  const metrics = comparisonPreview?.ok
+    ? comparisonPreview.metrics[
+        selectedAlgorithm === "srs-progressive-maxmin" ? "fairness" : "baseline"
+      ]
+    : null;
+  const coverageText = (
+    ratio: { numerator: string; denominator: string } | null | undefined,
+  ) =>
+    ratio
+      ? ((100 * Number(ratio.numerator)) / Number(ratio.denominator)).toFixed(
+          1,
+        ) + "%"
+      : "N/A";
 
   // Filtered plan rows
   const filteredPlan = useMemo(() => {
@@ -118,7 +104,8 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
       if (!matchesSearch) return false;
 
       // Filter
-      if (filterMode === "deficit") return item.coveragePercentage < 99 && item.status !== "unserviceable";
+      if (filterMode === "deficit")
+        return item.coveragePercentage < 99 && item.status !== "unserviceable";
       if (filterMode === "bound") return item.isCappedByCapacity;
       if (filterMode === "closed") return item.status === "unserviceable";
       return true;
@@ -127,7 +114,7 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
 
   const totalDemand = useMemo(
     () => stagedRegions.reduce((sum, r) => sum + r.demandKits, 0),
-    [stagedRegions]
+    [stagedRegions],
   );
 
   const unallocatedStock = Math.max(0, stagedStock - totalAllocatedKits);
@@ -148,18 +135,22 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
             </span>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             <span className="text-xs font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-              {isStatewide ? "Statewide Disaster Response Grid" : "Metropolitan 3-Zone Sector"}
+              {isStatewide
+                ? "Statewide Disaster Response Grid"
+                : `Current period · ${stagedRegions.length} regions`}
             </span>
             <span className="h-3 w-px bg-zinc-200" />
             <span className="text-[11px] font-mono text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded border border-zinc-200">
-              Provenance: Simulated Fixture
+              Draft preview · source{" "}
+              {workspace?.period.provenance ?? "not saved"}
             </span>
           </div>
           <h1 className="text-xl font-bold text-zinc-950 font-sans mt-1">
             Food Aid Allocation Planner
           </h1>
           <p className="text-xs text-zinc-500 mt-0.5">
-            Progressive Max-Min allocation engine automatically guarantees equitable food distribution across all active relief centers.
+            Deterministic progressive allocation compares coverage while
+            respecting confirmed stock, demand, capacity and prior commitments.
           </p>
         </div>
 
@@ -174,22 +165,38 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
                   : "text-zinc-600 hover:text-zinc-900"
               }`}
             >
-              Statewide (30 Districts)
+              Preview statewide (30 districts)
             </button>
             <button
-              onClick={switchToMetropolitan}
+              onClick={resetStudioToAuthoritative}
               className={`px-3 py-1.5 rounded-md transition-colors ${
                 !isStatewide
                   ? "bg-white text-zinc-900 font-semibold shadow-sm"
                   : "text-zinc-600 hover:text-zinc-900"
               }`}
             >
-              Metropolitan (3 Wards)
+              Return to current period
             </button>
           </div>
 
+          <label className="text-xs">
+            Preview policy{" "}
+            <select
+              className="border rounded p-1"
+              value={selectedAlgorithm}
+              onChange={(e) =>
+                setSelectedAlgorithm(e.target.value as typeof selectedAlgorithm)
+              }
+            >
+              <option value="srs-progressive-maxmin">
+                Progressive allocation
+              </option>
+              <option value="hamilton-proportional">Hamilton baseline</option>
+            </select>
+          </label>
           {role === "admin" ? (
             <button
+              disabled={previewOnly}
               onClick={onOpenAcceptModal}
               className="inline-flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
             >
@@ -210,7 +217,9 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
         {/* Available Stock */}
         <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Period Total Stock</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px]">
+              Period Total Stock
+            </span>
             <Package className="w-4 h-4 text-zinc-400" />
           </div>
           <div className="mt-2 flex items-baseline justify-between">
@@ -232,13 +241,17 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
               </button>
             )}
           </div>
-          <div className="text-[11px] text-zinc-400 mt-1">Confirmed inclusive allocation pool</div>
+          <div className="text-[11px] text-zinc-400 mt-1">
+            Confirmed inclusive allocation pool
+          </div>
         </div>
 
         {/* Allocated Stock */}
         <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Allocated Quota</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px]">
+              Allocated Quota
+            </span>
             <Layers className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline justify-between">
@@ -249,7 +262,10 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
               <span className="text-[11px] text-zinc-400 ml-1">kits</span>
             </div>
             <span className="text-xs font-bold font-mono text-emerald-700">
-              {stagedStock > 0 ? ((totalAllocatedKits / stagedStock) * 100).toFixed(0) : 0}%
+              {stagedStock > 0
+                ? ((totalAllocatedKits / stagedStock) * 100).toFixed(0)
+                : 0}
+              %
             </span>
           </div>
           <div className="w-full bg-zinc-100 rounded-full h-1.5 mt-2 overflow-hidden">
@@ -265,22 +281,30 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
         {/* Unallocated Reserve */}
         <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Buffer Reserve</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px]">
+              Buffer Reserve
+            </span>
             <Package className="w-4 h-4 text-zinc-400" />
           </div>
           <div className="mt-2 flex items-baseline">
             <span className="text-2xl font-bold font-mono text-zinc-800">
               {unallocatedStock.toLocaleString()}
             </span>
-            <span className="text-[11px] text-zinc-400 ml-1">kits unassigned</span>
+            <span className="text-[11px] text-zinc-400 ml-1">
+              kits unassigned
+            </span>
           </div>
-          <div className="text-[11px] text-zinc-400 mt-1">Available for secondary surge</div>
+          <div className="text-[11px] text-zinc-400 mt-1">
+            Available for secondary surge
+          </div>
         </div>
 
         {/* Total Census Demand */}
         <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Census Demand</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px]">
+              Census Demand
+            </span>
             <TrendingDown className="w-4 h-4 text-rose-500" />
           </div>
           <div className="mt-2 flex items-baseline">
@@ -290,23 +314,29 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
             <span className="text-[11px] text-zinc-400 ml-1">kits total</span>
           </div>
           <div className="text-[11px] text-rose-600 font-medium mt-1">
-            {totalUnmetKits.toLocaleString()} kits shortfall ({averageCoveragePct.toFixed(1)}% avg coverage)
+            {totalUnmetKits.toLocaleString()} kits shortfall (
+            {averageCoveragePct.toFixed(1)}% avg coverage)
           </div>
         </div>
 
         {/* Fairness Parity Minimum */}
         <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Fairness Floor</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px]">
+              Fairness Floor
+            </span>
             <Scale className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline">
             <span className="text-2xl font-bold font-mono text-zinc-950">
-              {minCoveragePct.toFixed(1)}%
+              {coverageText(metrics?.allPositiveDemand.lowestCoverage)}
             </span>
             <span className="text-[11px] text-zinc-400 ml-1">min coverage</span>
           </div>
-          <div className="text-[11px] text-zinc-400 mt-1">Guaranteed minimum across all open nodes</div>
+          <div className="text-[11px] text-zinc-400 mt-1">
+            All positive-demand regions · With initial headroom:{" "}
+            {coverageText(metrics?.eligiblePositiveDemand.lowestCoverage)}
+          </div>
         </div>
       </div>
 
@@ -331,7 +361,9 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
               <button
                 onClick={() => setFilterMode("all")}
                 className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                  filterMode === "all" ? "bg-zinc-900 text-white" : "text-zinc-600 hover:text-zinc-900"
+                  filterMode === "all"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-600 hover:text-zinc-900"
                 }`}
               >
                 All ({currentPlan.length})
@@ -339,7 +371,9 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
               <button
                 onClick={() => setFilterMode("deficit")}
                 className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                  filterMode === "deficit" ? "bg-zinc-900 text-white" : "text-zinc-600 hover:text-zinc-900"
+                  filterMode === "deficit"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-600 hover:text-zinc-900"
                 }`}
               >
                 Deficit
@@ -347,7 +381,9 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
               <button
                 onClick={() => setFilterMode("bound")}
                 className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                  filterMode === "bound" ? "bg-zinc-900 text-white" : "text-zinc-600 hover:text-zinc-900"
+                  filterMode === "bound"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-600 hover:text-zinc-900"
                 }`}
               >
                 Hub Bottlenecks
@@ -355,7 +391,9 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
               <button
                 onClick={() => setFilterMode("closed")}
                 className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                  filterMode === "closed" ? "bg-zinc-900 text-white" : "text-zinc-600 hover:text-zinc-900"
+                  filterMode === "closed"
+                    ? "bg-zinc-900 text-white"
+                    : "text-zinc-600 hover:text-zinc-900"
                 }`}
               >
                 Closed
@@ -399,14 +437,22 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
                   >
                     {/* Region */}
                     <td className="py-3 px-4">
-                      <div className="font-semibold text-zinc-900">{item.regionName}</div>
-                      <div className="text-[11px] text-zinc-400 font-mono">{item.regionId}</div>
+                      <div className="font-semibold text-zinc-900">
+                        {item.regionName}
+                      </div>
+                      <div className="text-[11px] text-zinc-400 font-mono">
+                        {item.regionId}
+                      </div>
                     </td>
 
                     {/* Center Hub */}
                     <td className="py-3 px-4">
-                      <div className="font-medium text-zinc-800">{item.centerName}</div>
-                      <div className="text-[11px] text-zinc-400 font-mono">{item.assignedCenterId}</div>
+                      <div className="font-medium text-zinc-800">
+                        {item.centerName}
+                      </div>
+                      <div className="text-[11px] text-zinc-400 font-mono">
+                        {item.assignedCenterId}
+                      </div>
                     </td>
 
                     {/* Demand */}
@@ -421,11 +467,17 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
                           <input
                             type="number"
                             value={tempCapacityValue}
-                            onChange={(e) => setTempCapacityValue(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                            onChange={(e) =>
+                              setTempCapacityValue(
+                                Math.max(0, parseInt(e.target.value, 10) || 0),
+                              )
+                            }
                             className="w-20 px-1.5 py-0.5 border border-emerald-500 rounded text-xs font-mono text-right"
                           />
                           <button
-                            onClick={() => handleSaveCapacity(item.assignedCenterId)}
+                            onClick={() =>
+                              handleSaveCapacity(item.assignedCenterId)
+                            }
                             className="px-1.5 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-bold"
                           >
                             Save
@@ -448,7 +500,9 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
                     {/* Prior Dispatched */}
                     <td className="py-3 px-4 font-mono text-right text-zinc-500">
                       {(item.priorDispatchedKits || 0) > 0 ? (
-                        <span className="text-zinc-700">{(item.priorDispatchedKits || 0).toLocaleString()}</span>
+                        <span className="text-zinc-700">
+                          {(item.priorDispatchedKits || 0).toLocaleString()}
+                        </span>
                       ) : (
                         <span className="text-zinc-300">—</span>
                       )}
@@ -468,8 +522,8 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
                               item.coveragePercentage >= 100
                                 ? "text-emerald-700"
                                 : item.coveragePercentage >= 50
-                                ? "text-zinc-900"
-                                : "text-amber-700"
+                                  ? "text-zinc-900"
+                                  : "text-amber-700"
                             }`}
                           >
                             {item.coveragePercentage.toFixed(1)}%
@@ -480,10 +534,12 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
                                 item.coveragePercentage >= 100
                                   ? "bg-emerald-600"
                                   : item.coveragePercentage >= 50
-                                  ? "bg-zinc-700"
-                                  : "bg-amber-500"
+                                    ? "bg-zinc-700"
+                                    : "bg-amber-500"
                               }`}
-                              style={{ width: `${Math.min(100, item.coveragePercentage)}%` }}
+                              style={{
+                                width: `${Math.min(100, item.coveragePercentage)}%`,
+                              }}
                             />
                           </div>
                         </div>
@@ -528,7 +584,8 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
               Adjust Total Available Stock
             </h3>
             <p className="text-xs text-zinc-500">
-              Update central warehouse pool. Allocations will instantly recalculate across all active hubs according to Max-Min fairness.
+              Update central warehouse pool. Allocations will instantly
+              recalculate across all active hubs according to Max-Min fairness.
             </p>
 
             <div>

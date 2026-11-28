@@ -11,3 +11,7 @@ dist/
 .dev.vars.*
 !.dev.vars.example
 coverage/
+test-results/
+playwright-report/
+.vercel/
+output/

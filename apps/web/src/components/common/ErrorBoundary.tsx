@@ -1,4 +1,4 @@
-import React, { Component, ErrorInfo, ReactNode } from "react";
+import { Component, ErrorInfo, ReactNode } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 
 interface Props {
@@ -25,12 +25,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   private handleReset = () => {
-    try {
-      localStorage.clear();
-      window.location.reload();
-    } catch {
-      window.location.reload();
-    }
+    window.location.reload();
   };
 
   public render() {
@@ -41,9 +36,9 @@ export class ErrorBoundary extends Component<Props, State> {
             <div className="w-12 h-12 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
-            <h2 className="text-lg font-bold text-zinc-900">Session Initialization Recovered</h2>
+            <h2 className="text-lg font-bold text-zinc-900">Unable to display the workspace</h2>
             <p className="text-xs text-zinc-600 leading-relaxed">
-              FairShare encountered a stale state or browser session conflict:
+              Reload to fetch the latest server state. Saved records remain on the server.
             </p>
             <div className="bg-zinc-50 border border-zinc-200 rounded-lg p-3 text-left font-mono text-[11px] text-zinc-700 overflow-x-auto max-h-24">
               {this.state.error?.message || "Unknown runtime exception"}
@@ -53,7 +48,7 @@ export class ErrorBoundary extends Component<Props, State> {
               className="w-full inline-flex items-center justify-center py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5 mr-2" />
-              Reset Session & Load Clean Terminal
+              Reload workspace
             </button>
           </div>
         </div>

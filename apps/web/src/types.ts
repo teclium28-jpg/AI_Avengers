@@ -38,6 +38,7 @@ export type RegionOperatingStatus = "active" | "ineligible";
 export type CenterOperatingStatus = "active" | "constrained" | "closed";
 
 export interface RegionEntity {
+  provenance?: "reported" | "simulated";
   regionId: string;
   regionName: string;
   assignedCenterId: string;
@@ -84,35 +85,19 @@ export interface CalculatedAllocationItem {
   status: "full" | "partial" | "capacity_capped" | "unserviceable" | "zero_demand";
 }
 
-export interface DecisionReceiptEntity {
-  receiptId: string;
-  periodId: string;
-  revision: number;
-  actorId: string;
-  actorName: string;
-  actorRole: string;
-  timestampUTC: string;
-  timestampIST: string;
-  algorithm: AllocationAlgorithmType;
-  algorithmVersion: string;
-  changeJustification: string;
-  canonicalPayloadHash: string;
-  stagedOverrides: {
-    capacityOverrides: Record<string, number>;
-    statusOverrides: Record<string, "active" | "closed">;
-  };
-  resultingAllocation: Record<string, number>;
-}
-
 export type MovementType =
   | "dispatch"       // Central Warehouse -> Center
   | "receipt"        // Arrived at Center
   | "collection"     // Distributed to Family / Community
   | "transit_loss"   // Damaged or stolen in transit
   | "center_damage"  // Spoiled or damaged in center warehouse
-  | "return";        // Returned to Central Depot
+  | "return"
+  | "return_center"
+  | "in_transit";
 
 export interface MovementRecord {
+  movementId?: string;
+  reservationId?: string;
   recordId: string;
   waybillNumber: string;
   periodId: string;
@@ -125,25 +110,4 @@ export interface MovementRecord {
   carrierOrAgent: string;
   verifiedBy: string;
   notes: string;
-}
-
-export interface DispatchReconciliationSummary {
-  centerId: string;
-  centerName: string;
-  dispatchedKits: number;
-  receivedKits: number;
-  inTransitKits: number;
-  confirmedLossKits: number;
-  unresolvedKits: number;
-  isBalanced: boolean;
-}
-
-export interface CenterReconciliationSummary {
-  centerId: string;
-  centerName: string;
-  receivedKits: number;
-  collectedKits: number;
-  damagedKits: number;
-  remainingInCenterKits: number;
-  isBalanced: boolean;
 }

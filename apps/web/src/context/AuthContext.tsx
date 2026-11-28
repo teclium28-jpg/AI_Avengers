@@ -1,7 +1,18 @@
-import React, { createContext, useContext, useState, useEffect } from "react";
-
-export type UserRole = "admin" | "hub_operator" | "community_ngo";
-
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { supabase } from "../lib/supabase";
+import { API_BASE_URL } from "../lib/api";
+import {
+  createBackendClient,
+  type BackendClient,
+  type SessionInfo,
+} from "../lib/backend-client";
+export type UserRole = "admin" | "hub_operator" | "reviewer" | "community_ngo";
 export interface UserProfile {
   id: string;
   username: string;
@@ -13,162 +24,222 @@ export interface UserProfile {
   department: string;
   badgeNumber: string;
   avatarColor: string;
-  assignedFacilityId?: string; // e.g. "CTR-B" for hub operators
-  assignedRegionId?: string;   // e.g. "B" for community NGOs
+  assignedFacilityId?: string;
+  assignedRegionId?: string;
 }
-
-export const OFFICIAL_USERS: (UserProfile & { defaultPassword: string })[] = [
-  {
-    id: "swayam",
-    username: "swayam",
-    name: "Swayam Ruparel",
-    email: "swayam@fairshare.gov.in",
-    role: "admin",
-    roleTitle: "State Relief Director",
-    agency: "State Disaster Management & Food Relief Authority",
-    department: "State Logistics Command",
-    badgeNumber: "DIR-01",
-    avatarColor: "bg-emerald-600",
-    defaultPassword: "admin@123",
-  },
-  {
-    id: "sunita",
-    username: "sunita",
-    name: "Sunita Kamble",
-    email: "sunita@depot.dharavi.gov.in",
-    role: "hub_operator",
-    roleTitle: "Dharavi Logistics Hub Lead",
-    agency: "Central Staging Depot (CTR-B)",
-    department: "Depot Staging & Vehicle Receiving",
-    badgeNumber: "HUB-4020",
-    avatarColor: "bg-blue-600",
-    assignedFacilityId: "CTR-B",
-    defaultPassword: "admin@123",
-  },
-  {
-    id: "farhan",
-    username: "farhan",
-    name: "Dr. Farhan Shaikh",
-    email: "farhan@sneha-relief.org",
-    role: "community_ngo",
-    roleTitle: "Community Food Requester & Relief Lead",
-    agency: "Sneha & Dharavi Community Relief NGO",
-    department: "Ground Census & Family Assistance",
-    badgeNumber: "NGO-7104",
-    avatarColor: "bg-amber-600",
-    assignedRegionId: "B",
-    defaultPassword: "admin@123",
-  },
-];
-
-export const PRESET_PROFILES: UserProfile[] = OFFICIAL_USERS.map(({ defaultPassword, ...profile }) => profile);
-
 interface AuthContextValue {
   currentUser: UserProfile | null;
   isAuthenticated: boolean;
-  loginWithCredentials: (identifier: string, password: string) => { success: boolean; error?: string };
+  loading: boolean;
+  error: string | null;
+  session: SessionInfo | null;
+  api: BackendClient;
+  organizationId: string;
+  loginWithCredentials: (
+    email: string,
+    password: string,
+    organizationId: string,
+  ) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
 }
-
-const AuthContext = createContext<AuthContextValue | null>(null);
-
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
-    const saved = localStorage.getItem("fairshare_auth_user");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed === "object") {
-          // Normalize legacy id/username if needed
-          const matched = PRESET_PROFILES.find(
-            (p) =>
-              p.id === parsed.id ||
-              p.username.toLowerCase() === parsed.username?.toLowerCase() ||
-              p.name.toLowerCase() === parsed.name?.toLowerCase() ||
-              p.role === parsed.role
-          );
-          if (matched) return matched;
+const Context = createContext<AuthContextValue | null>(null);
+export const localDemo =
+  import.meta.env.DEV && String(import.meta.env.VITE_LOCAL_DEMO) === "true";
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const [token, setToken] = useState<string | null>(null),
+    [organizationId, setOrganizationId] = useState(
+      () => localStorage.getItem("fairshare_organization") ?? "",
+    );
+  const [session, setSession] = useState<SessionInfo | null>(null),
+    [error, setError] = useState<string | null>(null),
+    [loading, setLoading] = useState(true);
+  const api = useMemo(
+    () =>
+      createBackendClient({
+        token: () => token,
+        organizationId,
+        baseUrl: API_BASE_URL,
+      }),
+    [token, organizationId],
+  );
+  useEffect(() => {
+    if (localDemo) {
+      const saved = sessionStorage.getItem("fairshare_synthetic_session");
+      if (saved) {
+        try {
+          const value = JSON.parse(saved);
+          setOrganizationId(value.organizationId);
+          setToken(value.token);
+        } catch {
+          sessionStorage.removeItem("fairshare_synthetic_session");
         }
+      }
+      setLoading(false);
+      return;
+    }
+    if (!supabase) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (active) {
+        setToken(data.session?.access_token ?? null);
+        setLoading(false);
+      }
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, value) => {
+      setToken(value?.access_token ?? null);
+      if (!value) setSession(null);
+    });
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+  useEffect(() => {
+    let active = true;
+    if (!token || !organizationId) {
+      setSession(null);
+      return;
+    }
+    setLoading(true);
+    api
+      .session()
+      .then((value) => {
+        if (active) {
+          setSession(value);
+          setError(null);
+        }
+      })
+      .catch((e) => {
+        if (active) {
+          setSession(null);
+          setError(e.message);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [token, organizationId, api]);
+  async function loginWithCredentials(
+    email: string,
+    password: string,
+    org: string,
+  ) {
+    if (localDemo) {
+      try {
+        const response = await fetch("/__demo/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        if (!response.ok)
+          return { success: false, error: "Invalid synthetic credentials." };
+        const value = await response.json();
+        const identity = await createBackendClient({
+          token: () => value.token,
+          organizationId: value.organizationId,
+        }).session();
+        sessionStorage.setItem(
+          "fairshare_synthetic_session",
+          JSON.stringify(value),
+        );
+        setOrganizationId(value.organizationId);
+        setToken(value.token);
+        setSession(identity);
+        return { success: true };
       } catch {
-        return null;
+        return { success: false, error: "Synthetic backend unavailable." };
       }
     }
-    // Return null so the real login screen is shown if not logged in
-    return null;
-  });
-
-  useEffect(() => {
-    if (currentUser) {
-      localStorage.setItem("fairshare_auth_user", JSON.stringify(currentUser));
-    } else {
-      localStorage.removeItem("fairshare_auth_user");
-    }
-  }, [currentUser]);
-
-  const loginWithCredentials = (
-    identifier: string,
-    password: string
-  ): { success: boolean; error?: string } => {
-    const trimmedId = identifier.trim().toLowerCase();
-    const trimmedPw = password.trim();
-
-    if (!trimmedId) {
-      return { success: false, error: "Please enter your username or official email." };
-    }
-
-    if (!trimmedPw) {
-      return { success: false, error: "Please enter your password." };
-    }
-
-    // Check credentials against the official users
-    const matched = OFFICIAL_USERS.find(
-      (u) =>
-        u.username.toLowerCase() === trimmedId ||
-        u.email.toLowerCase() === trimmedId ||
-        u.id.toLowerCase() === trimmedId ||
-        u.name.toLowerCase().includes(trimmedId)
-    );
-
-    if (!matched) {
+    if (!supabase)
       return {
         success: false,
-        error: "User not recognized. Valid authorized logins: 'swayam', 'sunita', or 'farhan'.",
+        error:
+          "Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY before signing in.",
       };
-    }
-
-    if (trimmedPw !== matched.defaultPassword) {
+    if (!/^[0-9a-f-]{36}$/i.test(org))
+      return { success: false, error: "Enter your organization UUID." };
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (error || !data.session)
+        return { success: false, error: error?.message ?? "Sign in failed." };
+      const client = createBackendClient({
+        token: () => data.session!.access_token,
+        organizationId: org,
+        baseUrl: API_BASE_URL,
+      });
+      const identity = await client.session();
+      localStorage.setItem("fairshare_organization", org);
+      setOrganizationId(org);
+      setToken(data.session.access_token);
+      setSession(identity);
+      setError(null);
+      return { success: true };
+    } catch (e) {
       return {
         success: false,
-        error: "Incorrect password. The authorized access password is: admin@123",
+        error: e instanceof Error ? e.message : "Sign in failed.",
       };
     }
-
-    const { defaultPassword, ...profile } = matched;
-    setCurrentUser(profile);
-    return { success: true };
-  };
-
+  }
+  const currentUser: UserProfile | null = session
+    ? {
+        id: session.actorId,
+        username: session.displayName,
+        name: session.displayName,
+        email: "",
+        role:
+          session.role === "coordinator"
+            ? "admin"
+            : session.role === "operator"
+              ? "hub_operator"
+              : "reviewer",
+        roleTitle: session.role,
+        agency: session.organizationName,
+        department: "Food allocation",
+        badgeNumber: session.role,
+        avatarColor: "bg-emerald-600",
+        assignedFacilityId:
+          session.role === "operator" ? session.centers[0]?.code : undefined,
+      }
+    : null;
   const logout = () => {
-    setCurrentUser(null);
-    localStorage.removeItem("fairshare_auth_user");
+    setToken(null);
+    setSession(null);
+    setError(null);
+    sessionStorage.removeItem("fairshare_synthetic_session");
+    if (!localDemo) void supabase?.auth.signOut();
   };
-
   return (
-    <AuthContext.Provider
+    <Context.Provider
       value={{
         currentUser,
-        isAuthenticated: !!currentUser,
+        isAuthenticated: !!session,
+        session,
+        api,
+        organizationId,
+        loading,
+        error,
         loginWithCredentials,
         logout,
       }}
     >
       {children}
-    </AuthContext.Provider>
+    </Context.Provider>
   );
 };
-
-export const useAuth = () => {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
-  return ctx;
-};
+export function useAuth() {
+  const value = useContext(Context);
+  if (!value) throw new Error("AuthProvider required");
+  return value;
+}

@@ -9,9 +9,9 @@ export const acceptRequest = z.object({ periodId: uuid, expectedRevision: quanti
   overrides: z.array(z.object({ regionId: text, newlyAllocatedKits: quantity }).strict()).max(100).optional() }).strict();
 const rawRegion = z.object({ period_id: text, region_id: text, region_name: text, center_id: text,
   demand_kits: text, capacity_kits: text, prior_dispatched_kits: text, status: text, reported_or_simulated: text }).strict();
-const rawStock = z.object({ period_id: text, stock_kits: text, stock_type: z.literal('confirmed'), source: text, as_of_date: z.string().datetime({ offset: true }) }).strict();
+const rawStock = z.object({ period_id: text, stock_kits: text, stock_type: z.literal('confirmed'), source: text, as_of_date: z.union([z.iso.date(), z.string().datetime({ offset: true })]) }).strict();
 export const importRequest = z.object({ periodId: uuid, expectedRevision: quantity, provenance,
-  regions: z.array(rawRegion).min(1).max(100), stock: rawStock }).strict();
+  confirmMagnitudeWarnings: z.boolean().optional(), regions: z.array(rawRegion).min(1).max(100), stock: rawStock }).strict();
 export const eventRequest = z.object({ reservationId: uuid, eventKey: uuid,
   eventType: z.enum(['dispatch','receipt','collection','in_transit','loss_transit','loss_center','return','return_center']),
   quantityKits: quantity, reversesEventId: uuid.optional(), reason, source: text, reference: text,

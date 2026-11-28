@@ -9,17 +9,24 @@
   "scripts": {
     "dev": "npm run dev -w @fairshare/web",
     "dev:api": "npm run dev -w @fairshare/api",
+    "dev:demo": "node --experimental-strip-types scripts/demo-server.ts",
     "check:db": "node scripts/check-database.mjs",
+    "docs:api": "node --experimental-strip-types scripts/generate-openapi.ts",
     "test": "npm run test --workspaces --if-present && npm run test:db",
     "test:db": "node --test tests/database/*.test.mjs",
     "test:backend": "node --experimental-strip-types --test tests/backend/*.test.*",
+    "test:browser": "playwright test",
     "test:mutations": "node tests/backend/mutations.mjs",
+    "test:sql-mutations": "node tests/backend/sql-mutations.mjs",
     "build": "npm run build -w @fairshare/web",
+    "prepare:deployment": "node scripts/prepare-deployment.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.16",
+    "@playwright/test": "^1.65.0",
     "embedded-postgres": "^17.11.0-beta.19",
-    "fast-check": "^4.10.2"
+    "fast-check": "^4.10.2",
+    "prettier": "^3.9.10"
   }
 }

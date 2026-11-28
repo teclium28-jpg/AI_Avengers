@@ -5,8 +5,8 @@ export type Transaction = postgres.TransactionSql;
 export class Repository {
   sql: postgres.Sql;
   constructor(sql: postgres.Sql) { this.sql = sql; }
-  async transaction<T>(context: RequestContext, run: (tx: Transaction) => Promise<T>): Promise<T> {
-    return await this.sql.begin('isolation level read committed', async tx => {
+  async transaction<T>(context: RequestContext, run: (tx: Transaction) => Promise<T>, consistentRead = false): Promise<T> {
+    return await this.sql.begin(consistentRead ? 'isolation level repeatable read' : 'isolation level read committed', async tx => {
       await tx`select set_config('app.org_id',${context.organizationId},true),set_config('app.actor_id',${context.actorId},true),set_config('statement_timeout','5000',true),set_config('lock_timeout','2000',true)`;
       const [role] = await tx`select current_user='fairshare_runtime' and not rolsuper and not rolbypassrls and not rolcreaterole and not rolcreatedb
         and not exists(select from pg_auth_members where member=r.oid)
@@ -26,11 +26,17 @@ export class Repository {
       (select jsonb_agg(x order by x.code) from (
         select rg.code,rg.name,c.code as center,d.quantity_kits::int as demand,cap.quantity_kits::int as capacity,cap.is_closed,
           to_jsonb(d) as demand_source,to_jsonb(cap) as capacity_source,
-          (select coalesce(sum(case when e.reverses_event_id is null then e.quantity_kits else -e.quantity_kits end),0)::int from fairshare.movements m join fairshare.movement_events e on e.organization_id=m.organization_id and e.movement_id=m.id where m.period_id=p.id and m.region_id=rg.id and e.event_type='dispatch') as prior
+          coalesce(prior.dispatched,0) as prior
         from fairshare.period_regions pr join fairshare.regions rg on rg.id=pr.region_id and rg.organization_id=pr.organization_id
         join fairshare.centers c on c.id=pr.center_id and c.organization_id=pr.organization_id
         left join lateral(select id,quantity_kits,revision,source,observed_at,recorded_at,recorded_by,provenance from fairshare.demand_records where period_id=p.id and region_id=rg.id order by revision desc limit 1) d on true
         left join lateral(select id,quantity_kits,revision,is_closed,source,observed_at,recorded_at,recorded_by,provenance from fairshare.capacity_records where period_id=p.id and center_id=c.id order by revision desc limit 1) cap on true
+        left join (
+          select m.region_id,sum(case when e.reverses_event_id is null then e.quantity_kits else -e.quantity_kits end)::int as dispatched
+          from fairshare.movements m join fairshare.movement_events e on e.organization_id=m.organization_id and e.movement_id=m.id
+          where m.period_id=${period}::uuid and e.period_id=${period}::uuid and e.event_type='dispatch'
+          group by m.region_id
+        ) prior on prior.region_id=rg.id
         where pr.period_id=p.id limit 101
       ) x) as regions from fairshare.planning_periods p where p.id=${period}::uuid`;
     if (!row) throw new ApiError(404,'NOT_FOUND','Period not found');

@@ -34,7 +34,7 @@ Example: one region has total stock 100, total capacity/demand 80 and prior disp
 
 The frontend's physical warehouse count is a different quantity and must have a different label. Do not map it directly to `stockKits`. A conversion requires an audited ledger including returns/losses; the current input shape does not define those adjustments. The data and frontend owners must confirm that their incoming numbers follow the inclusive convention before real imports are accepted.
 
-Closure after a dispatch is a pending domain edge case: the baseline preserves the old dispatch when capacity is zero, while its evaluator rejects a total allocation above zero capacity. Do not erase commitments or claim this case is validated. A follow-up must distinguish immutable consumed capacity from zero capacity for new work, with a golden test.
+Closure after dispatch is explicit in the current optimization engine: immutable dispatch remains in the authoritative ledger, the observed zero-capacity closure can be imported, and acceptance returns a structured `input_conflict` until the inconsistency is resolved. The legacy Hamilton helper has different grandfathering behavior and is not the acceptance authority. Native PostgreSQL coverage now exercises dispatch -> closure import -> preserved commitment -> rejected acceptance. Data/frontend owners must retain these semantics in their handoffs.
 
 ## Acceptance decision: final PDF v3 takes precedence
 
@@ -48,7 +48,7 @@ Closure after a dispatch is a pending domain edge case: the baseline preserves t
 
 Idempotency scope is **organization + request key**. The actor and canonical request hash are bound values, not uniqueness columns. Same actor and payload returns the saved result even if its revision is now old; same actor and different payload is 422; another actor is denied (403). Concurrent duplicate claims serialize through the unique constraint. This follows PDF section 04 and resolves the older context's ambiguous actor-in-key wording.
 
-This is a design decision; the acceptance endpoint and its concurrency/isolation tests are not implemented in this task.
+The acceptance endpoint and native PostgreSQL concurrency/isolation tests are implemented; see backend-handoff.md and backend-verification.md. Hosted verification remains outstanding.
 
 ## Confirmation needed
 

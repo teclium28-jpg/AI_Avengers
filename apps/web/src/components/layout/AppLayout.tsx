@@ -6,18 +6,11 @@ import {
   UploadCloud,
   Truck,
   ShieldCheck,
-  Search,
-  Bell,
-  RefreshCw,
   Lock,
   ChevronDown,
   Menu,
   X,
-  ExternalLink,
-  RotateCcw,
   LogOut,
-  UserCheck,
-  Server,
   HeartHandshake,
   Send,
 } from "lucide-react";
@@ -44,8 +37,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     organizationName,
     periodName,
     authoritativeRevision,
-    hasStagedChanges,
-    resetToFactoryDefaults,
+    hasStagedChanges, previewOnly,
   } = useOperational();
 
   const { currentUser, logout } = useAuth();
@@ -62,12 +54,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const navItems = useMemo<{ id: NavigationPage; label: string; icon: React.ElementType; badge?: string }[]>(() => {
     if (role === "hub_operator") {
       return [
-        { id: "dashboard", label: "Depot Overview (CTR-B)", icon: LayoutDashboard },
-        { id: "studio", label: "Depot Quota & Headroom", icon: SlidersHorizontal },
-        { id: "centers", label: "Dharavi Logistics Hub", icon: Building2 },
+        { id: "dashboard", label: "Assigned Center Overview", icon: LayoutDashboard },
         { id: "reconciliation", label: "Inbound Deliveries & Waybills", icon: Truck },
       ];
     }
+    if(role==='reviewer')return [{id:'dashboard',label:'Operations Overview',icon:LayoutDashboard},{id:'reconciliation',label:'Review Discrepancies',icon:Truck},{id:'audit',label:'Audit Trail & Receipts',icon:ShieldCheck}];
     if (role === "community_ngo") {
       return [
         { id: "dashboard", label: "Community Aid Overview", icon: LayoutDashboard },
@@ -149,9 +140,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           <div className="flex items-center justify-between text-xs">
             <span className="text-zinc-600 font-medium flex items-center">
               <span className="w-2 h-2 rounded-full bg-emerald-500 mr-2" />
-              Network Online
+              {apiOnline?'API reachable':'API unavailable'}
             </span>
-            <span className="text-[11px] text-zinc-400 font-mono">Cycle W46</span>
+            <span className="text-[11px] text-zinc-400 font-mono">{periodName}</span>
           </div>
 
           <div className="flex items-center justify-between text-[11px] text-zinc-500 pt-2 border-t border-zinc-200/70">
@@ -200,12 +191,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               {apiOnline ? (
                 <span className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 animate-pulse" />
-                  Cloudflare API Connected
+                  API reachable
                 </span>
               ) : (
                 <span className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-zinc-50 text-zinc-600 border border-zinc-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 mr-1.5" />
-                  Edge API Offline (Browser Engine Active)
+                  API unavailable — drafts only
                 </span>
               )}
             </div>
@@ -225,7 +216,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
                 {hasStagedChanges && (
                   <button
-                    onClick={onOpenPublishModal}
+                    disabled={previewOnly} onClick={onOpenPublishModal}
                     className="inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors"
                   >
                     <Lock className="w-3.5 h-3.5 mr-1.5" />
