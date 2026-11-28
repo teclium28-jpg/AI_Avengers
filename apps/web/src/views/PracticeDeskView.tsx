@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import { useOperational } from "../context/OperationalContext";
 import { useAuth } from "../context/AuthContext";
-import { formatPct } from "../lib/planning";
+import { formatPct, compareInterventions } from "../lib/planning";
+import { StatusBadge } from "../components/common/StatusBadge";
 
 interface PracticeDeskViewProps {
   onOpenAcceptModal: () => void;
@@ -34,6 +35,7 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
     stagedConfirmedStock,
     hypotheticalStockKits,
     stagedRegions,
+    stagedCenters,
     updateCenterCapacity,
     selectedAlgorithm,
     setSelectedAlgorithm,
@@ -97,6 +99,20 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
     if (!error) setEditingCapacityId(null);
   };
 
+  // "What helps most?": the same engine, run on two kinds of change. Nothing is applied.
+  const helps = useMemo(
+    () => compareInterventions(stagedStock, stagedCenters, stagedRegions, stagedCommitted, selectedAlgorithm),
+    [stagedStock, stagedCenters, stagedRegions, stagedCommitted, selectedAlgorithm]
+  );
+  const canPublish = stagedSource !== "scenario" && planIssues.length === 0;
+  const applyOption = (o: NonNullable<typeof helps>["options"][number]) => {
+    if (o.kind === "stock") setStagedStock(stagedStock + o.kits);
+    else if (o.centerId) {
+      const c = stagedCenters.find((x) => x.centerId === o.centerId);
+      if (c) updateCenterCapacity(o.centerId, c.configuredCapacity + o.kits);
+    }
+  };
+
   const presetButtons = [
     { id: "golden-baseline", label: "1. Golden baseline" },
     { id: "b-throttled", label: "2. B throttled to 20" },
@@ -116,18 +132,18 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
             </span>
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             <span className="text-xs font-medium text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-              {isStatewide ? "Statewide Disaster Response Grid" : "Metropolitan 3-Zone Sector"}
+              {isStatewide ? "Statewide · 30 districts" : "City · 3 zones"}
             </span>
             <span className="h-3 w-px bg-zinc-200" />
             <span className="text-[11px] font-mono text-zinc-500 bg-zinc-100 px-2 py-0.5 rounded border border-zinc-200">
-              Provenance: Simulated Fixture
+              Sample data
             </span>
           </div>
           <h1 className="text-xl font-bold text-zinc-950 font-sans mt-1">
-            Food Aid Allocation Planner
+            Allocation Studio
           </h1>
           <p className="text-xs text-zinc-500 mt-0.5">
-            Progressive Max-Min allocation engine automatically guarantees equitable food distribution across all active relief centers.
+            Try changes safely. Each next kit goes to the area with the lowest share of its need. Nothing is official until you publish.
           </p>
         </div>
 
@@ -159,7 +175,9 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
           {role === "admin" ? (
             <button
               onClick={onOpenAcceptModal}
-              className="inline-flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors"
+              disabled={!canPublish}
+              title={canPublish ? "Review the changes and publish a new official revision" : stagedSource === "scenario" ? "Presets are what-if studies. Reset to the register to publish." : "Resolve the input conflicts shown below first."}
+              className="inline-flex items-center px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-colors disabled:bg-zinc-300 disabled:text-zinc-600 disabled:cursor-not-allowed"
             >
               <Lock className="w-3.5 h-3.5 mr-1.5" />
               Commit Plan (Rev {authoritativeRevision + 1})
@@ -178,7 +196,7 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
         {/* Available Stock */}
         <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Period Total Stock</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px]">Stock</span>
             <Package className="w-4 h-4 text-zinc-400" />
           </div>
           <div className="mt-2 flex items-baseline justify-between">
@@ -213,7 +231,7 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
         {/* Allocated Stock */}
         <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Allocated Quota</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px]">Allocated</span>
             <Layers className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline justify-between">
@@ -240,22 +258,22 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
         {/* Unallocated Reserve */}
         <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Buffer Reserve</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px]">Not Yet Allocated</span>
             <Package className="w-4 h-4 text-zinc-400" />
           </div>
           <div className="mt-2 flex items-baseline">
             <span className="text-2xl font-bold font-mono text-zinc-800">
               {unallocatedStock.toLocaleString()}
             </span>
-            <span className="text-[11px] text-zinc-400 ml-1">kits unassigned</span>
+            <span className="text-[11px] text-zinc-400 ml-1">kits</span>
           </div>
-          <div className="text-[11px] text-zinc-400 mt-1">Available for secondary surge</div>
+          <div className="text-[11px] text-zinc-400 mt-1">Not assigned to any area yet</div>
         </div>
 
-        {/* Total Census Demand */}
+        {/* Total Total Need */}
         <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Census Demand</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px]">Total Need</span>
             <TrendingDown className="w-4 h-4 text-rose-500" />
           </div>
           <div className="mt-2 flex items-baseline">
@@ -272,7 +290,7 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
         {/* Fairness Parity Minimum */}
         <div className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between text-zinc-500 text-xs">
-            <span className="font-semibold uppercase tracking-wider text-[11px]">Fairness Floor</span>
+            <span className="font-semibold uppercase tracking-wider text-[11px]">Lowest Coverage</span>
             <Scale className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline">
@@ -340,6 +358,56 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
         )}
       </div>
 
+      {/* What helps most? */}
+      {helps && (
+        <section aria-labelledby="helps-title" className="bg-white rounded-xl border border-zinc-200 p-4 shadow-sm space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="helps-title" className="text-sm font-bold text-zinc-900">What helps the worst-off area most?</h2>
+            <span className="text-[11px] text-zinc-500">
+              Lowest share of need now: <span className="font-mono font-semibold text-zinc-900">{helps.baseMinCoveragePct.toFixed(1)}%</span>
+            </span>
+          </div>
+          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {helps.options.map((o) => {
+              const gain = o.minCoveragePct - helps.baseMinCoveragePct;
+              const best = helps.bestId === o.id;
+              return (
+                <li key={o.id} className={`rounded-lg border p-3 flex flex-col gap-2 ${best ? "border-emerald-400 bg-emerald-50/60" : "border-zinc-200 bg-zinc-50/50"}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-semibold text-zinc-900">
+                      {o.kind === "stock" ? `Add ${o.kits} kits of food` : `Add ${o.kits} slots at ${o.centerName} (${o.centerId})`}
+                    </span>
+                    {best && <span className="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-600 text-white">Best option</span>}
+                  </div>
+                  <div className="text-xs text-zinc-600">
+                    Lowest share: <span className="font-mono">{helps.baseMinCoveragePct.toFixed(1)}%</span> →{" "}
+                    <span className={`font-mono font-semibold ${gain > 0.05 ? "text-emerald-700" : "text-zinc-900"}`}>{o.minCoveragePct.toFixed(1)}%</span>
+                    <span className={`ml-2 text-[11px] font-semibold ${gain > 0.05 ? "text-emerald-700" : "text-zinc-500"}`}>
+                      {gain > 0.05 ? `+${gain.toFixed(1)} points` : "no change"}
+                    </span>
+                  </div>
+                  {role === "admin" && (
+                    <button type="button" onClick={() => applyOption(o)} className="self-start text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline">
+                      Try it in the preview
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-[11px] text-zinc-500">
+            {helps.bestId === null
+              ? "No single change of this size raises the lowest share; the shortage is spread across several areas."
+              : helps.bestId === "stock"
+              ? "More food helps here: no center is the bottleneck for the worst-off area."
+              : "Here the bottleneck is a center's capacity, not food. Extra kits cannot reach that area until the center can handle them."}
+            {helps.closedCenters.length > 0 &&
+              ` Closed: ${helps.closedCenters.map((c) => `${c.centerName} (${c.regionName})`).join(", ")}; only reopening can serve those families.`}
+            {" "}Calculated with the same fairness engine. Nothing changes until you publish.
+          </p>
+        </section>
+      )}
+
       {/* Main Allocation Matrix Card */}
       <div className="bg-white rounded-xl border border-zinc-200 shadow-sm overflow-hidden">
         {/* Table Filter Toolbar */}
@@ -380,7 +448,7 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
                   filterMode === "bound" ? "bg-zinc-900 text-white" : "text-zinc-600 hover:text-zinc-900"
                 }`}
               >
-                Hub Bottlenecks
+                Full Centers
               </button>
               <button
                 onClick={() => setFilterMode("closed")}
@@ -404,12 +472,12 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
             <thead className="bg-zinc-50 font-semibold text-zinc-600 uppercase tracking-wider">
               <tr>
                 <th className="py-3 px-4">Region / District</th>
-                <th className="py-3 px-4">Distribution Hub</th>
-                <th className="py-3 px-4 font-mono text-right">Demand</th>
-                <th className="py-3 px-4 font-mono text-right">Hub Capacity</th>
-                <th className="py-3 px-4 font-mono text-right">Prior Sent</th>
+                <th className="py-3 px-4">Center</th>
+                <th className="py-3 px-4 font-mono text-right">Need</th>
+                <th className="py-3 px-4 font-mono text-right">Center Capacity</th>
+                <th className="py-3 px-4 font-mono text-right">Already Sent</th>
                 <th className="py-3 px-4 font-mono text-right font-bold text-zinc-900">
-                  Allocated Quota
+                  Allocated Kits
                 </th>
                 <th className="py-3 px-4 font-mono text-right" title={selectedAlgorithm === "srs-progressive-maxmin" ? "Proportional baseline allocation for comparison" : "Fair max-min allocation for comparison"}>
                   {selectedAlgorithm === "srs-progressive-maxmin" ? "Baseline" : "Fair Plan"}
@@ -447,7 +515,7 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
                       {item.demandKits.toLocaleString()}
                     </td>
 
-                    {/* Hub Capacity (with quick inline edit) */}
+                    {/* Center Capacity (with quick inline edit) */}
                     <td className="py-3 px-4 font-mono text-right">
                       {isEditing ? (
                         <div className="inline-flex items-center space-x-1">
@@ -610,16 +678,3 @@ export const PracticeDeskView: React.FC<PracticeDeskViewProps> = ({ onOpenAccept
   );
 };
 
-const STATUS_BADGE: Record<string, [string, string]> = {
-  unserviceable: ["Center Closed", "bg-rose-50 text-rose-800 border-rose-200"],
-  ineligible: ["Not in Program (N/A)", "bg-zinc-100 text-zinc-600 border-zinc-200"],
-  zero_demand: ["Zero Demand (N/A)", "bg-zinc-100 text-zinc-600 border-zinc-200"],
-  capacity_capped: ["Hub Bound", "bg-amber-50 text-amber-800 border-amber-200"],
-  full: ["Fulfilled", "bg-emerald-50 text-emerald-800 border-emerald-200"],
-  partial: ["Fair Share", "bg-zinc-100 text-zinc-700 border-zinc-200"],
-};
-
-const StatusBadge: React.FC<{ status: string }> = ({ status }) => {
-  const [label, tone] = STATUS_BADGE[status] ?? [status, "bg-zinc-100 text-zinc-700 border-zinc-200"];
-  return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${tone}`}>{label}</span>;
-};

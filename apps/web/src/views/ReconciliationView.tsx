@@ -49,7 +49,7 @@ export const ReconciliationView: React.FC<ReconciliationViewProps> = ({ onOpenRe
       <div className="bg-white rounded-xl border border-zinc-200 p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-zinc-950 font-sans">
-            Physical Dispatches & Inventory Reconciliation
+            Deliveries: Sent, Received and Collected
           </h1>
           <p className="text-xs text-zinc-500 mt-1">
             Real-time waybill verification, transport fulfillment status, and distribution center physical stock tracking.
@@ -116,7 +116,7 @@ export const ReconciliationView: React.FC<ReconciliationViewProps> = ({ onOpenRe
           <div className="flex items-center space-x-2">
             <Truck className="w-4 h-4 text-emerald-600" />
             <h3 className="text-sm font-semibold text-zinc-900 font-sans">
-              Layer 1: Dispatch Reconciliation (Central Warehouse → Distribution Nodes)
+              Step 1: Warehouse to Center (Sent vs Received)
             </h3>
           </div>
           <span className="text-[11px] font-mono text-zinc-500">
@@ -128,7 +128,7 @@ export const ReconciliationView: React.FC<ReconciliationViewProps> = ({ onOpenRe
           <table className="min-w-full divide-y divide-zinc-200 text-left text-xs">
             <thead className="bg-zinc-50 text-zinc-600 font-semibold uppercase tracking-wider">
               <tr>
-                <th className="py-3 px-4">Center Node</th>
+                <th className="py-3 px-4">Center</th>
                 <th className="py-3 px-4 font-mono text-right">Dispatched</th>
                 <th className="py-3 px-4 font-mono text-right">Received</th>
                 <th className="py-3 px-4 font-mono text-right">In Transit</th>
@@ -185,7 +185,7 @@ export const ReconciliationView: React.FC<ReconciliationViewProps> = ({ onOpenRe
           <div className="flex items-center space-x-2">
             <Building className="w-4 h-4 text-emerald-600" />
             <h3 className="text-sm font-semibold text-zinc-900 font-sans">
-              Layer 2: Center Warehouse Balance (Received → Beneficiary Distribution)
+              Step 2: Center to Families (Received vs Collected)
             </h3>
           </div>
           <span className="text-[11px] font-mono text-zinc-500">
@@ -197,7 +197,7 @@ export const ReconciliationView: React.FC<ReconciliationViewProps> = ({ onOpenRe
           <table className="min-w-full divide-y divide-zinc-200 text-left text-xs">
             <thead className="bg-zinc-50 text-zinc-600 font-semibold uppercase tracking-wider">
               <tr>
-                <th className="py-3 px-4">Center Node</th>
+                <th className="py-3 px-4">Center</th>
                 <th className="py-3 px-4 font-mono text-right">Received at Center</th>
                 <th className="py-3 px-4 font-mono text-right">Collected by Families</th>
                 <th className="py-3 px-4 font-mono text-right">Damaged in Storage</th>

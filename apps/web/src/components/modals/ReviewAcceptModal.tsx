@@ -96,7 +96,7 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
           <div className="flex items-center space-x-2">
             <Lock className="w-4 h-4 text-emerald-600" />
             <h3 className="text-base font-semibold text-zinc-900 font-sans">
-              Publish Plan to Authoritative Register
+              Publish Plan as an Official Revision
             </h3>
           </div>
           <button
@@ -168,7 +168,7 @@ export const ReviewAcceptModal: React.FC<ReviewAcceptModalProps> = ({ isOpen, on
           <div className="space-y-1.5">
             <div className="flex justify-between items-center">
               <label className="font-semibold text-zinc-700">
-                Regulatory Decision Justification <span className="text-rose-500">*</span>
+                Reason for This Decision <span className="text-rose-500">*</span>
               </label>
               <span className="text-[11px] text-zinc-400">
                 {justification.trim().length}/10 chars min

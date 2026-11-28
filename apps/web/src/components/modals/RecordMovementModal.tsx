@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useLayoutEffect } from "react";
 import { Truck, X, CheckCircle2 } from "lucide-react";
 import { useOperational } from "../../context/OperationalContext";
 import { useAuth } from "../../context/AuthContext";
@@ -35,7 +35,8 @@ export const RecordMovementModal: React.FC<RecordMovementModalProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   // Each opening is a new report: reset the form (a reused waybill number would duplicate one).
-  useEffect(() => {
+  // A layout effect runs before paint, so the previous report's values are never shown.
+  useLayoutEffect(() => {
     if (!isOpen) return;
     setCenterId(allowedCenters[0]?.centerId ?? "");
     setMovementType(allowedTypes[0]);

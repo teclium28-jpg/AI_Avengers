@@ -43,7 +43,7 @@ async function session(user, { viewport = { width: 1440, height: 1000 }, storage
   const crashed = async () => (await page.locator("text=Session Initialization Recovered").count()) > 0;
   /** Allocation matrix in the studio: { regionId: { allocated, status, prior } }. */
   const matrix = () => page.evaluate(() => {
-    const table = [...document.querySelectorAll("table")].find((t) => /Allocated Quota/.test(t.tHead?.textContent ?? ""));
+    const table = [...document.querySelectorAll("table")].find((t) => /Allocated Kits/.test(t.tHead?.textContent ?? ""));
     if (!table) return null;
     const heads = [...table.tHead.querySelectorAll("th")].map((th) => th.textContent.trim());
     const col = (name) => heads.findIndex((h) => h.startsWith(name));
@@ -51,7 +51,7 @@ async function session(user, { viewport = { width: 1440, height: 1000 }, storage
       const cells = [...tr.cells].map((td) => td.innerText.trim());
       const id = tr.cells[0].querySelector(".font-mono")?.textContent.trim();
       const num = (s) => Number(s.replace(/[^0-9]/g, "")) || 0;
-      return [id, { allocated: num(cells[col("Allocated")]), prior: num(cells[col("Prior")]), status: cells[cells.length - 1], coverage: cells[col("Coverage")] }];
+      return [id, { allocated: num(cells[col("Allocated")]), prior: num(cells[col("Already")]), status: cells[cells.length - 1], coverage: cells[col("Coverage")] }];
     }));
   });
   const kits = async () => Object.fromEntries(Object.entries(await matrix()).map(([k, v]) => [k, v.allocated]));
@@ -83,7 +83,7 @@ async function recordMovement(s, { type, center, quantity }) {
 
 test("every page renders for every role without crashes or console errors", async () => {
   const pages = {
-    swayam: ["Operations Overview", "Allocation Studio", "Distribution Nodes", "Data Intake & Batching", "Dispatch & Transit Ledger", "Audit Trail & Receipts"],
+    swayam: ["Operations Overview", "Allocation Studio", "Distribution Centers", "Data Intake & Batching", "Dispatch & Transit Ledger", "Audit Trail & Receipts"],
     sunita: ["Depot Overview (CTR-B)", "Depot Quota & Headroom", "Dharavi Logistics Hub", "Inbound Deliveries & Waybills"],
     farhan: ["Community Aid Overview", "Submit Food Aid Request", "Inbound Supply Shipments", "Fairness Guarantee & Audit"],
   };
@@ -101,13 +101,13 @@ test("register state: 40/40/40, B's 40 dispatched kits shown, golden reconciliat
   const m = await s.matrix();
   assert.deepEqual(await s.kits(), { A: 40, B: 40, C: 40 });
   assert.equal(m.B.prior, 40, "the seeded 40-kit dispatch to CTR-B is a commitment");
-  assert.equal(m.B.status, "Hub Bound");
+  assert.equal(m.B.status, "Center Full");
   await s.nav("Dispatch & Transit Ledger");
-  const layer1 = await s.ledgerRow("Layer 1", "CTR-B");
+  const layer1 = await s.ledgerRow("Step 1", "CTR-B");
   assert.deepEqual(layer1.slice(1), ["40", "35", "0", "0", "5 kits", "Needs Review"], "40 dispatched, 35 received: 5 unresolved, not 'in transit'");
-  const layer2 = await s.ledgerRow("Layer 2", "CTR-B");
+  const layer2 = await s.ledgerRow("Step 2", "CTR-B");
   assert.equal(layer2[layer2.length - 2], "10 kits", "35 received - 25 collected");
-  assert.equal((await s.ledgerRow("Layer 1", "CTR-A"))[2], "Not reported", "missing receipt is not zero");
+  assert.equal((await s.ledgerRow("Step 1", "CTR-A"))[2], "Not reported", "missing receipt is not zero");
   await s.nav("Audit Trail & Receipts");
   await s.page.waitForSelector("text=Fingerprint Match");
   await s.nav("Operations Overview");
@@ -127,9 +127,15 @@ test("the five deterministic presets give the specified allocations and cannot b
   }
   assert.equal((await s.matrix()).C.status, "Center Closed");
   assert.match(await s.page.innerText("body"), /Scenario preview: models the period before any dispatch/);
-  await s.page.locator("button", { hasText: /Commit Plan/ }).click();
-  assert.match(await s.page.innerText("form"), /scenario preset/i);
-  assert.equal(await s.page.locator("button", { hasText: /^\s*Publish Revision r2/ }).last().isDisabled(), true);
+  const commit = s.page.locator("button", { hasText: /Commit Plan/ });
+  assert.equal(await commit.isDisabled(), true, "a what-if preset cannot be published");
+  assert.match(await commit.getAttribute("title"), /what-if studies/);
+  assert.equal(await s.page.locator("header button", { hasText: /Publish Revision/ }).count(), 0);
+  // The comparison panel shows the key insight for the throttled case.
+  await s.page.locator("button", { hasText: "2. B throttled to 20" }).click();
+  const helps = await s.page.locator("section", { hasText: "What helps the worst-off area most?" }).innerText();
+  assert.match(helps, /Add 20 kits of food[\s\S]*no change/);
+  assert.match(helps, /Add 20 slots at Central Node[\s\S]*Best option[\s\S]*66\.7%/);
   assert.deepEqual(s.problems, []);
   await s.context.close();
 });
@@ -148,7 +154,7 @@ test("coordinator changes capacity, publishes once, and the receipt verifies", a
   assert.match(await s.page.locator('[role="alert"]').first().innerText(), /40 kits were already dispatched/);
   await s.page.keyboard.press("Escape");
   await s.page.locator("button", { hasText: /Commit Plan/ }).click();
-  const form = s.page.locator("form", { hasText: "Regulatory Decision Justification" });
+  const form = s.page.locator("form", { hasText: "Reason for This Decision" });
   assert.match(await form.innerText(), /capacity 60 → 30 kits/);
   const key1 = await form.locator("text=/[0-9a-f]{8}-[0-9a-f]{4}-/").innerText();
   await form.locator("textarea").fill("SYNTHETIC road works at Bhiwandi reduce handling to 30 kits");
@@ -163,7 +169,7 @@ test("coordinator changes capacity, publishes once, and the receipt verifies", a
   // A new acceptance intent gets a new idempotency key.
   await s.nav("Allocation Studio");
   await s.page.locator("button", { hasText: /Commit Plan/ }).click();
-  const key2 = await s.page.locator("form", { hasText: "Regulatory Decision Justification" }).locator("text=/[0-9a-f]{8}-[0-9a-f]{4}-/").innerText();
+  const key2 = await s.page.locator("form", { hasText: "Reason for This Decision" }).locator("text=/[0-9a-f]{8}-[0-9a-f]{4}-/").innerText();
   assert.notEqual(key1, key2);
   assert.equal(await s.page.locator("form textarea").inputValue(), "", "justification is not carried over");
   await s.context.close();
@@ -185,7 +191,7 @@ test("hypothetical stock and closing a center after dispatch are handled safely"
   await s.page.locator("form button", { hasText: "Cancel" }).click();
   // Close CTR-B, which already received a 40-kit dispatch.
   await s.page.locator("button", { hasText: /Reset to register/ }).click();
-  await s.nav("Distribution Nodes");
+  await s.nav("Distribution Centers");
   await s.page.locator('button[title^="Toggle operating status"]').nth(1).click();
   await s.nav("Allocation Studio");
   assert.equal(await s.crashed(), false);
@@ -225,7 +231,7 @@ test("movement reports: impossible facts refused, reservations enforced, explana
   assert.equal((await recordMovement(s, { type: "dispatch", center: "CTR-A", quantity: 15 })).recorded, true);
   assert.equal((await recordMovement(s, { type: "in_transit", center: "CTR-B", quantity: 5 })).recorded, true);
   await s.nav("Dispatch & Transit Ledger");
-  assert.deepEqual((await s.ledgerRow("Layer 1", "CTR-B")).slice(1), ["40", "35", "5", "0", "0 kits", "Reconciled"]);
+  assert.deepEqual((await s.ledgerRow("Step 1", "CTR-B")).slice(1), ["40", "35", "5", "0", "0 kits", "Reconciled"]);
   await s.nav("Allocation Studio");
   assert.equal((await s.matrix()).A.prior, 15, "a ledger dispatch becomes a commitment exactly once");
   // A new opening gets a new waybill number.

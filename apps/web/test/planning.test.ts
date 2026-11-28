@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   computePlan, committedByCenter, summarizeCenterLedger, checkMovement, dispatchHeadroom,
-  toSafeCsv, intakeToEntities, intakeIssues, formatPct, PERIOD_ID,
+  toSafeCsv, intakeToEntities, intakeIssues, formatPct, PERIOD_ID, compareInterventions,
 } from "../src/lib/planning.ts";
 import type { CenterEntity, MovementRecord, RegionEntity } from "../src/types.ts";
 
@@ -134,4 +134,18 @@ test("intake keeps capacity, closure and prior dispatches, and rejects shared ce
   const plan = computePlan(1000, centers, regions, committedByCenter(centers, []), "srs-progressive-maxmin");
   assert.deepEqual(plan.issues, []); assert.equal(plan.rows[0].allocatedKits, 820); assert.equal(plan.rows[1].status, "unserviceable");
   assert.equal(intakeIssues([...rows, { ...rows[0], regionId: "UP-X" }])[0].code, "SHARED_CENTER");
+});
+
+test("what helps most: capacity beats food when a center is full, food wins when stock is short", () => {
+  const throttled = compareInterventions(120, three(20), abc(), {}, "srs-progressive-maxmin")!;
+  assert.equal(Math.round(throttled.baseMinCoveragePct * 10) / 10, 33.3);
+  const by = Object.fromEntries(throttled.options.map(o => [o.id, Math.round(o.minCoveragePct * 10) / 10]));
+  assert.deepEqual(by, { stock: 33.3, "capacity:CTR-B": 66.7 }, "20 more kits leave B at a third; 20 more slots at B lift everyone to 40");
+  assert.equal(throttled.bestId, "capacity:CTR-B");
+  const short = compareInterventions(90, three(), abc(), {}, "srs-progressive-maxmin")!;
+  assert.equal(short.bestId, "stock", "with no full center, food is what helps");
+  assert.deepEqual(short.options.map(o => o.id), ["stock"]);
+  const closed = compareInterventions(120, three(40, { operatingStatus: "closed" }), abc(), {}, "srs-progressive-maxmin")!;
+  assert.deepEqual(closed.closedCenters.map(c => c.centerId), ["CTR-C"], "closures are reported, not hidden in the minimum");
+  assert.equal(compareInterventions(120, three(20), abc(), { "CTR-B": 30 }, "srs-progressive-maxmin"), null, "no advice while inputs conflict");
 });

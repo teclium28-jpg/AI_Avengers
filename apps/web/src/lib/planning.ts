@@ -391,3 +391,71 @@ export function intakeIssues(rows: IntakeRow[]): PlanIssue[] {
   }
   return issues;
 }
+
+// --------------------------------------------------------------------------------------------
+// "What helps most?": compare a food increase with a capacity increase at each full center,
+// using the same engine. Purely a preview; nothing is changed.
+// --------------------------------------------------------------------------------------------
+
+/** Lowest coverage among areas that have need and an open center (closed centers are reported separately). */
+export function servedMinimumPct(rows: CalculatedAllocationItem[]): number | null {
+  const served = rows.filter((r) => hasDefinedCoverage(r) && r.status !== "unserviceable");
+  return served.length ? Math.min(...served.map((r) => r.coveragePercentage)) : null;
+}
+
+export interface InterventionOption {
+  id: string;
+  kind: "stock" | "capacity";
+  kits: number;
+  centerId?: string;
+  centerName?: string;
+  regionName?: string;
+  minCoveragePct: number;
+}
+
+export interface InterventionComparison {
+  baseMinCoveragePct: number;
+  options: InterventionOption[];
+  /** Option that raises the lowest share the most; null when none raises it. */
+  bestId: string | null;
+  closedCenters: { centerId: string; centerName: string; regionName: string }[];
+}
+
+export function compareInterventions(
+  stockKits: number,
+  centers: CenterEntity[],
+  regions: RegionEntity[],
+  committed: Record<string, number>,
+  algorithm: "srs-progressive-maxmin" | "hamilton-proportional",
+  kits = 20,
+): InterventionComparison | null {
+  const base = computePlan(stockKits, centers, regions, committed, algorithm);
+  const baseMin = servedMinimumPct(base.rows);
+  if (base.issues.length || baseMin === null) return null;
+  const options: InterventionOption[] = [];
+  const food = computePlan(stockKits + kits, centers, regions, committed, algorithm);
+  const foodMin = servedMinimumPct(food.rows);
+  if (foodMin !== null) options.push({ id: "stock", kind: "stock", kits, minCoveragePct: foodMin });
+  // Full centers, worst-off first; at most three so the panel stays readable.
+  const full = base.rows
+    .filter((r) => r.status === "capacity_capped")
+    .sort((a, b) => a.coveragePercentage - b.coveragePercentage || (a.regionId < b.regionId ? -1 : 1))
+    .slice(0, 3);
+  for (const row of full) {
+    const add = Math.min(kits, row.demandKits - row.centerCapacity);
+    if (add <= 0) continue;
+    const raised = centers.map((c) => (c.centerId === row.assignedCenterId ? { ...c, configuredCapacity: c.configuredCapacity + add } : c));
+    const min = servedMinimumPct(computePlan(stockKits, raised, regions, committed, algorithm).rows);
+    if (min !== null) options.push({ id: `capacity:${row.assignedCenterId}`, kind: "capacity", kits: add, centerId: row.assignedCenterId, centerName: row.centerName, regionName: row.regionName, minCoveragePct: min });
+  }
+  let bestId: string | null = null;
+  let bestGain = 0.05; // ignore rounding-level differences
+  for (const o of options) {
+    const gain = o.minCoveragePct - baseMin;
+    if (gain > bestGain) { bestGain = gain; bestId = o.id; }
+  }
+  const closedCenters = base.rows
+    .filter((r) => r.status === "unserviceable" && r.demandKits > 0)
+    .map((r) => ({ centerId: r.assignedCenterId, centerName: r.centerName, regionName: r.regionName }));
+  return { baseMinCoveragePct: baseMin, options, bestId, closedCenters };
+}

@@ -16,6 +16,7 @@ import { useOperational } from "../context/OperationalContext";
 import { useAuth } from "../context/AuthContext";
 import type { CalculatedAllocationItem, DecisionReceiptEntity, NavigationPage } from "../types";
 import { canOpen } from "../lib/access";
+import { StatusBadge } from "../components/common/StatusBadge";
 import { formatPct } from "../lib/planning";
 
 export const DashboardView: React.FC = () => {
@@ -28,6 +29,7 @@ export const DashboardView: React.FC = () => {
     receipts,
     aidRequests,
     resolveAidRequest,
+    committedDispatches,
     setActivePage,
   } = useOperational();
 
@@ -44,6 +46,15 @@ export const DashboardView: React.FC = () => {
   const reviewItems = centerLedgers.filter((l) => l.unresolvedKits !== 0 || !l.centerBalanced);
   const pendingRequests = aidRequests.filter((r) => r.status === "pending");
 
+  // What this user is responsible for: their own center (depot staff) or ward (community partner).
+  const myCenterId = role === "hub_operator" ? currentUser?.assignedFacilityId : undefined;
+  const myCenter = authoritativeCenters.find((c) => c.centerId === myCenterId);
+  const myCenterRows = currentPlan.filter((r) => r.assignedCenterId === myCenterId);
+  const myLedger = centerLedgers.find((l) => l.centerId === myCenterId);
+  const myWardId = role === "community_ngo" ? currentUser?.assignedRegionId : undefined;
+  const myWard = currentPlan.find((r) => r.regionId === myWardId);
+  const myLatestRequest = aidRequests.find((r) => r.regionId === myWardId);
+
   // Recent 3 receipts
   const recentReceipts = receipts.slice(-3).reverse();
 
@@ -59,32 +70,32 @@ export const DashboardView: React.FC = () => {
             <span className="text-xs text-zinc-400 font-mono">Period 2026-W46</span>
             <span className="h-3 w-px bg-zinc-200" />
             <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-blue-50 text-blue-700 border border-blue-200">
-              Provenance: Simulated Fixture
+              Sample data
             </span>
             {role === "hub_operator" && (
               <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-blue-100 text-blue-900 border border-blue-300">
-                Depot CTR-B Scoped
+                Your center: {currentUser?.assignedFacilityId}
               </span>
             )}
             {role === "community_ngo" && (
               <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-medium bg-amber-100 text-amber-900 border border-amber-300">
-                Ward B Scoped
+                Your ward: {currentUser?.assignedRegionId}
               </span>
             )}
           </div>
           <h1 className="text-xl font-bold text-zinc-950 mt-1.5 font-sans">
             {role === "hub_operator"
-              ? "Dharavi Logistics Hub Terminal (Depot CTR-B)"
+              ? `Depot Overview: Center ${currentUser?.assignedFacilityId ?? ""}`
               : role === "community_ngo"
-              ? "Dharavi Community Aid Station (Ward B Relief)"
-              : "Humanitarian Food Allocation & Distribution Register"}
+              ? `Community Overview: Ward ${currentUser?.assignedRegionId ?? ""}`
+              : "Food Allocation Overview"}
           </h1>
           <p className="text-xs text-zinc-500 mt-1">
             {role === "hub_operator"
-              ? "Warehouse operations terminal for vehicle receiving, physical kit handling capacity, and ground disruption reporting."
+              ? "Confirm deliveries, report your center's capacity, and see what is planned for your center."
               : role === "community_ngo"
-              ? "Humanitarian aid partner portal for family census tracking, ration requests, and Progressive Max-Min fairness verification."
-              : "Authoritative decision-support terminal for State Disaster Food Relief & Humanitarian Logistics."}
+              ? "See your ward's allocation, send a request for your community, and check how the fair split was made."
+              : "The published plan for this cycle: who receives how many kits, what is still short, and what needs attention."}
           </p>
         </div>
 
@@ -110,41 +121,105 @@ export const DashboardView: React.FC = () => {
               onClick={() => setActivePage("studio")}
               className="inline-flex items-center px-4 py-2 rounded-lg bg-emerald-600 text-xs font-semibold text-white hover:bg-emerald-700 shadow-sm transition-colors"
             >
-              Launch Allocation Planner
+              Open Allocation Studio
               <ArrowRight className="w-4 h-4 ml-1.5" />
             </button>
           )}
         </div>
       </div>
 
+      {/* The user's own responsibility first */}
+      {myCenter && myLedger && (
+        <section aria-labelledby="my-center" className="bg-white rounded-xl border-2 border-blue-200 p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="my-center" className="text-sm font-bold text-zinc-900">Your center: {myCenter.centerName} ({myCenter.centerId})</h2>
+            <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${myCenter.operatingStatus === "closed" ? "bg-rose-50 text-rose-800 border-rose-200" : "bg-emerald-50 text-emerald-800 border-emerald-200"}`}>
+              {myCenter.operatingStatus === "closed" ? "Closed" : "Open"}
+            </span>
+          </div>
+          <dl className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+            {[
+              ["Capacity", `${myCenter.configuredCapacity} kits`],
+              ["Planned for you", `${myCenterRows.reduce((s, r) => s + r.allocatedKits, 0)} kits`],
+              ["Sent to you", `${committedDispatches[myCenter.centerId] ?? 0} kits`],
+              ["Received", myLedger.receivedKits === null ? "Not reported" : `${myLedger.receivedKits} kits`],
+              ["Still unexplained", `${myLedger.unresolvedKits} kits`],
+              ["In your store now", `${myLedger.remainingInCenterKits} kits`],
+            ].map(([k, v]) => (
+              <div key={k} className="rounded-lg bg-zinc-50 border border-zinc-200 p-2.5">
+                <dt className="text-[11px] text-zinc-500">{k}</dt>
+                <dd className="font-mono font-semibold text-zinc-900 mt-0.5">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => setActivePage("reconciliation")} className="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-semibold hover:bg-blue-700">
+              Confirm a delivery
+            </button>
+            <button type="button" onClick={() => setActivePage("centers")} className="px-3 py-1.5 rounded-lg border border-zinc-300 text-zinc-800 text-xs font-semibold hover:bg-zinc-50">
+              Update your capacity
+            </button>
+          </div>
+        </section>
+      )}
+      {myWard && (
+        <section aria-labelledby="my-ward" className="bg-white rounded-xl border-2 border-amber-200 p-5 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="my-ward" className="text-sm font-bold text-zinc-900">Your ward: {myWard.regionName}</h2>
+            <StatusBadge status={myWard.status} />
+          </div>
+          <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            {[
+              ["Allocated to your ward", `${myWard.allocatedKits} kits`],
+              ["Estimated need", `${myWard.demandKits} kits`],
+              ["Share of need covered", myWard.demandKits > 0 ? `${myWard.coveragePercentage.toFixed(1)}%` : "N/A"],
+              ["Delivered through", `${myWard.centerName}`],
+            ].map(([k, v]) => (
+              <div key={k} className="rounded-lg bg-zinc-50 border border-zinc-200 p-2.5 min-w-0">
+                <dt className="text-[11px] text-zinc-500">{k}</dt>
+                <dd className="font-mono font-semibold text-zinc-900 mt-0.5 break-words">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-xs text-zinc-600">
+            {myLatestRequest
+              ? `Your latest request (${myLatestRequest.requestedKits} kits) is ${myLatestRequest.status === "pending" ? "waiting for the coordinator's review" : myLatestRequest.status === "staged" ? "accepted for planning" : "closed by the coordinator"}.`
+              : "Every area's share is calculated the same way: the next kit always goes to the area with the lowest share of its need."}
+          </p>
+          <button type="button" onClick={() => setActivePage("community_request")} className="px-3 py-1.5 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700">
+            Send a request for your ward
+          </button>
+        </section>
+      )}
+
       {/* KPI Stat Ribbon */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-xl border border-zinc-200 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
-              Confirmed Period Allocation Stock
+              Confirmed Stock
             </span>
             <Package className="w-4 h-4 text-zinc-400" />
           </div>
           <div className="mt-2 flex items-baseline space-x-2">
             <span className="text-3xl font-bold font-mono text-zinc-900">{authoritativeStock}</span>
-            <span className="text-xs text-zinc-500 font-medium">Standard Kits</span>
+            <span className="text-xs text-zinc-500 font-medium">kits</span>
           </div>
           <span className="mt-2 text-[11px] text-zinc-400 font-medium">
-            Inclusive period pool (includes prior dispatches)
+            Counted in the warehouse, including kits already sent
           </span>
         </div>
 
         <div className="bg-white p-5 rounded-xl border border-zinc-200 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
-              Committed Allocation
+              Allocated in Published Plan
             </span>
             <Layers className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="mt-2 flex items-baseline space-x-2">
             <span className="text-3xl font-bold font-mono text-emerald-700">{totalAllocatedKits}</span>
-            <span className="text-xs text-zinc-500 font-medium">of {authoritativeStock} reserved</span>
+            <span className="text-xs text-zinc-500 font-medium">of {authoritativeStock} kits</span>
           </div>
           <div className="mt-2 w-full bg-zinc-100 rounded-full h-1.5 overflow-hidden">
             <div
@@ -157,31 +232,31 @@ export const DashboardView: React.FC = () => {
         <div className="bg-white p-5 rounded-xl border border-zinc-200 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
-              Unmet Regional Need
+              Still Needed
             </span>
             <TrendingDown className="w-4 h-4 text-rose-500" />
           </div>
           <div className="mt-2 flex items-baseline space-x-2">
             <span className="text-3xl font-bold font-mono text-rose-600">{totalUnmetKits}</span>
-            <span className="text-xs text-zinc-500 font-medium">kits deficit ({totalDemand} demand)</span>
+            <span className="text-xs text-zinc-500 font-medium">kits short of {totalDemand} needed</span>
           </div>
           <span className="mt-2 text-[11px] text-zinc-400 font-medium">
-            Avg Coverage: <span className="font-mono font-bold text-zinc-700">{formatPct(averageCoveragePct)}</span>
+            Average coverage: <span className="font-mono font-bold text-zinc-700">{formatPct(averageCoveragePct)}</span>
           </span>
         </div>
 
         <div className="bg-white p-5 rounded-xl border border-zinc-200 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">
-              Network Operating Capacity
+              Centers Open
             </span>
             <Building2 className="w-4 h-4 text-zinc-400" />
           </div>
           <div className="mt-2 flex items-baseline space-x-2">
             <span className="text-3xl font-bold font-mono text-zinc-900">
-              {activeCentersCount} / {authoritativeCenters.length}
+              <span className="whitespace-nowrap">{activeCentersCount} / {authoritativeCenters.length}</span>
             </span>
-            <span className="text-xs text-zinc-500 font-medium">Distribution Nodes Active</span>
+            <span className="text-xs text-zinc-500 font-medium">centers open</span>
           </div>
           {closedCenters.length === 0 ? (
             <span className="mt-2 text-[11px] text-emerald-700 font-medium flex items-center">
@@ -203,10 +278,10 @@ export const DashboardView: React.FC = () => {
           <div className="px-6 py-4 border-b border-zinc-100 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-bold text-zinc-900 font-sans">
-                Active Zone Distribution Status
+                Allocation by Area
               </h2>
               <p className="text-xs text-zinc-500">
-                Authoritative register allocation under SRS Progressive Max-Min fairness engine.
+                Published plan, revision r{authoritativeRevision}. Each next kit goes to the area with the lowest share of its need.
               </p>
             </div>
             {allowed("studio") && (
@@ -223,10 +298,10 @@ export const DashboardView: React.FC = () => {
             <table className="min-w-full divide-y divide-zinc-200 text-left text-xs">
               <thead className="bg-zinc-50 font-semibold text-zinc-600 uppercase tracking-wider">
                 <tr>
-                  <th className="py-3 px-4">Distribution Zone</th>
-                  <th className="py-3 px-4">Center Node</th>
-                  <th className="py-3 px-4 font-mono text-right">Demand</th>
-                  <th className="py-3 px-4 font-mono text-right">Allocated</th>
+                  <th className="py-3 px-4">Area</th>
+                  <th className="py-3 px-4">Center</th>
+                  <th className="py-3 px-4 font-mono text-right">Need (kits)</th>
+                  <th className="py-3 px-4 font-mono text-right">Allocated (kits)</th>
                   <th className="py-3 px-4 font-mono text-right">Coverage %</th>
                   <th className="py-3 px-4 text-center">Status</th>
                 </tr>
@@ -243,10 +318,10 @@ export const DashboardView: React.FC = () => {
                       <span className="text-[11px] text-zinc-400 block font-mono">({item.assignedCenterId})</span>
                     </td>
                     <td className="py-3.5 px-4 font-mono text-right text-zinc-700">
-                      {item.demandKits.toLocaleString()} kits
+                      {item.demandKits.toLocaleString()}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-right font-bold text-zinc-900 text-sm">
-                      {item.allocatedKits.toLocaleString()} kits
+                      {item.allocatedKits.toLocaleString()}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-right font-semibold">
                       {item.demandKits > 0 && item.status !== "ineligible" ? (
@@ -261,27 +336,7 @@ export const DashboardView: React.FC = () => {
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-center">
-                      {item.status === "full" ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                          100% Fulfilled
-                        </span>
-                      ) : item.status === "capacity_capped" ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                          Capacity Bound
-                        </span>
-                      ) : item.status === "unserviceable" ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">
-                          Node Closed
-                        </span>
-                      ) : item.status === "zero_demand" || item.status === "ineligible" ? (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-zinc-100 text-zinc-600 border border-zinc-200">
-                          {item.status === "zero_demand" ? "Zero Demand" : "Not in Program"}
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-800 border border-blue-200">
-                          Equal Max-Min Share
-                        </span>
-                      )}
+                      <StatusBadge status={item.status} />
                     </td>
                   </tr>
                 ))}
@@ -308,7 +363,7 @@ export const DashboardView: React.FC = () => {
             <div className="flex items-center space-x-2 pb-2 border-b border-zinc-100">
               <AlertTriangle className="w-4 h-4 text-amber-600" />
               <h3 className="text-xs font-bold text-zinc-900 uppercase tracking-wider font-sans">
-                Operational Dispatch Notices
+                Needs Attention
               </h3>
             </div>
 
@@ -333,9 +388,9 @@ export const DashboardView: React.FC = () => {
               )}
 
               <div className="p-3 rounded-lg bg-zinc-50 border border-zinc-200 text-zinc-800 space-y-1">
-                <span className="font-semibold block text-zinc-900">Current Revision Status:</span>
+                <span className="font-semibold block text-zinc-900">Current plan:</span>
                 <p className="text-[11px] leading-relaxed text-zinc-500">
-                  Register locked at Revision <span className="font-mono font-bold text-emerald-700">r{authoritativeRevision}</span>. All movements must reference this revision.
+                  Revision <span className="font-mono font-bold text-emerald-700">r{authoritativeRevision}</span> is the official plan. Every delivery is recorded against it.
                 </p>
               </div>
             </div>
@@ -437,7 +492,7 @@ export const DashboardView: React.FC = () => {
           <div className="flex items-center space-x-2">
             <Clock className="w-4 h-4 text-zinc-500" />
             <h3 className="text-sm font-bold text-zinc-900 font-sans">
-              Recent Authoritative Decision Receipts
+              Recent Decisions
             </h3>
           </div>
           {allowed("audit") && (

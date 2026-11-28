@@ -43,8 +43,11 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
     setActivePage,
     organizationName,
     periodName,
+    periodId,
     authoritativeRevision,
     hasStagedChanges,
+    stagedSource,
+    planIssues,
     resetToFactoryDefaults,
   } = useOperational();
 
@@ -95,7 +98,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         icon: SlidersHorizontal,
         badge: hasStagedChanges ? "Staged" : undefined,
       },
-      { id: "centers", label: "Distribution Nodes", icon: Building2 },
+      { id: "centers", label: "Distribution Centers", icon: Building2 },
       { id: "intake", label: "Data Intake & Batching", icon: UploadCloud },
       { id: "reconciliation", label: "Dispatch & Transit Ledger", icon: Truck },
       { id: "audit", label: "Audit Trail & Receipts", icon: ShieldCheck },
@@ -191,16 +194,16 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
             {/* Current Active Context Badge */}
             <div className="flex items-center space-x-2">
-              <span className="text-xs font-semibold text-zinc-800 hidden sm:inline">
-                {periodName}
+              <span className="text-xs font-semibold text-zinc-800 hidden sm:inline whitespace-nowrap" title={periodName}>
+                Cycle {periodId}
               </span>
               {hasStagedChanges ? (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5 animate-pulse" />
-                  Staged Practice Draft
+                  Unpublished Changes
                 </span>
               ) : (
-                <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                <span className="inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
                   <Lock className="w-3 h-3 text-emerald-600 mr-1" />
                   Official Register r{authoritativeRevision}
                 </span>
@@ -208,14 +211,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
               {/* Edge API Status indicator */}
               {apiOnline ? (
-                <span className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="hidden xl:inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5 animate-pulse" />
                   Cloudflare API Connected
                 </span>
               ) : (
-                <span className="hidden xl:inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-zinc-50 text-zinc-600 border border-zinc-200">
+                <span className="hidden xl:inline-flex items-center whitespace-nowrap px-2 py-0.5 rounded-md text-[11px] font-mono font-medium bg-zinc-50 text-zinc-600 border border-zinc-200">
                   <span className="w-1.5 h-1.5 rounded-full bg-zinc-400 mr-1.5" />
-                  Edge API Offline (Browser Engine Active)
+                  Running in browser
                 </span>
               )}
             </div>
@@ -233,7 +236,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   Record Waybill
                 </button>
 
-                {hasStagedChanges && (
+                {hasStagedChanges && stagedSource !== "scenario" && planIssues.length === 0 && (
                   <button
                     onClick={onOpenPublishModal}
                     className="inline-flex items-center px-3.5 py-1.5 rounded-lg text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm transition-colors"

@@ -60,10 +60,10 @@ export const AuditLedgerView: React.FC = () => {
       {/* Header bar */}
       <div className="bg-white rounded-xl border border-zinc-200 p-6 shadow-sm">
         <h1 className="text-xl font-bold text-zinc-950 font-sans">
-          Authoritative Regulatory Register & Audit Ledger
+          Decision Receipts & Audit Trail
         </h1>
         <p className="text-xs text-zinc-500 mt-1">
-          Cryptographically fingerprinted audit records of all official food allocation revisions.
+          Every published decision, with its reason, who made it, and a fingerprint that proves it has not been changed.
         </p>
       </div>
 
@@ -173,7 +173,7 @@ export const AuditLedgerView: React.FC = () => {
                 {/* Change Justification */}
                 <div className="space-y-1">
                   <span className="text-[11px] font-semibold text-zinc-500 uppercase tracking-wider">
-                    Official Regulatory Justification
+                    Official Reason Given
                   </span>
                   <p className="p-3 bg-zinc-50 rounded-lg border border-zinc-200 text-zinc-800 italic leading-relaxed">
                     "{selectedReceipt.changeJustification}"
@@ -189,7 +189,7 @@ export const AuditLedgerView: React.FC = () => {
                     <table className="min-w-full divide-y divide-zinc-200 text-left text-xs">
                       <thead className="bg-zinc-50 text-zinc-600 font-semibold">
                         <tr>
-                          <th className="py-2.5 px-4">Distribution Zone</th>
+                          <th className="py-2.5 px-4">Area</th>
                           <th className="py-2.5 px-4 font-mono text-right">Committed Quota</th>
                         </tr>
                       </thead>
@@ -255,7 +255,7 @@ export const AuditLedgerView: React.FC = () => {
                 <table className="min-w-full divide-y divide-zinc-200 text-left">
                   <thead className="bg-zinc-50 font-semibold text-zinc-600">
                     <tr>
-                      <th className="py-2.5 px-4">Distribution Zone</th>
+                      <th className="py-2.5 px-4">Area</th>
                       <th className="py-2.5 px-4 font-mono text-right">
                         r{compareReceipt.revision} Quota
                       </th>
