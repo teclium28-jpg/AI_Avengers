@@ -41,12 +41,15 @@ export function createApp(options:Options={}) {
     finally { if(sql) await sql.end({timeout:1}); }
   });
   const key=(value:string|undefined)=>uuid.parse(value);
+  app.get('/api/v1/session',async c=>c.json(await c.get('service').session(c.get('context'))));
+  app.get('/api/v1/periods/:id/workspace',async c=>c.json(await c.get('service').workspace(c.get('context'),uuid.parse(c.req.param('id')))));
   app.get('/api/v1/periods/:id/snapshot',async c=>c.json(await c.get('service').snapshot(c.get('context'),uuid.parse(c.req.param('id')))));
   app.post('/api/v1/imports',async c=>{const r=await c.get('service').import(c.get('context'),key(c.req.header('Idempotency-Key')),importRequest.parse(await c.req.json()));return c.json(r.body,r.status as 201);});
   app.post('/api/v1/plans/accept',async c=>{const r=await c.get('service').accept(c.get('context'),key(c.req.header('Idempotency-Key')),acceptRequest.parse(await c.req.json()));return c.json(r.body,r.status as 201);});
   app.post('/api/v1/movements/:id/events',async c=>{const r=await c.get('service').event(c.get('context'),uuid.parse(c.req.param('id')),eventRequest.parse(await c.req.json()));return c.json(r.body,r.status as 201);});
   app.get('/api/v1/movements/:id',async c=>c.json(await c.get('service').movement(c.get('context'),uuid.parse(c.req.param('id')))));
   app.patch('/api/v1/reviews/:id',async c=>{const r=await c.get('service').review(c.get('context'),key(c.req.header('Idempotency-Key')),uuid.parse(c.req.param('id')),reviewRequest.parse(await c.req.json()));return c.json(r.body,r.status as 200);});
+  app.get('/api/v1/periods/:id/movements',async c=>{const page=pageRequest.parse(c.req.query());return c.json(await c.get('service').movements(c.get('context'),uuid.parse(c.req.param('id')),page.cursor,page.limit));});
   app.get('/api/v1/periods/:id/summary',async c=>{const page=pageRequest.parse(c.req.query());return c.json(await c.get('service').summary(c.get('context'),uuid.parse(c.req.param('id')),page.cursor,page.limit));});
   app.get('/api/v1/receipts/:id/replay',async c=>c.json(await c.get('service').replay(c.get('context'),uuid.parse(c.req.param('id')))));
   app.get('/api/v1/receipts/:id/export',async c=>{

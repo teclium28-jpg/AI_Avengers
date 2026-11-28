@@ -10,12 +10,12 @@ export interface InterventionDomain {
   maxCandidates?: number;
   target?: { usefulKits?: number; minimumCoverage?: ExactCoverage };
 }
-const ratioCompare = (a: ExactCoverage, b: ExactCoverage) => {
+export const compareCoverage = (a: ExactCoverage, b: ExactCoverage) => {
   const n = BigInt(a.numerator) * BigInt(b.denominator) - BigInt(b.numerator) * BigInt(a.denominator);
   return n < 0n ? -1 : n > 0n ? 1 : 0;
 };
-function minimum(result: OptimizationResult): ExactCoverage | null {
-  return result.allocations.reduce<ExactCoverage | null>((best, a) => a.exactCoverage && (!best || ratioCompare(a.exactCoverage, best) < 0) ? a.exactCoverage : best, null);
+export function minimumCoverage(result: OptimizationResult): ExactCoverage | null {
+  return result.allocations.reduce<ExactCoverage | null>((best, a) => a.exactCoverage && (!best || compareCoverage(a.exactCoverage, best) < 0) ? a.exactCoverage : best, null);
 }
 const quantity = (v: number) => Number.isSafeInteger(v) && v >= 0;
 
@@ -41,17 +41,37 @@ export function interventionFrontier(input: PeriodInput, domain: InterventionDom
   if (target?.usefulKits !== undefined && !quantity(target.usefulKits)) throw new Error('Invalid throughput target');
   const f = target?.minimumCoverage;
   if (f && (!/^\d{1,16}$/.test(f.numerator) || !/^[1-9]\d{0,15}$/.test(f.denominator) || BigInt(f.numerator) > BigInt(f.denominator))) throw new Error('Invalid coverage target');
-  const candidates = [{ stock: 0, cap: null as typeof caps[number] | null }];
-  for (const stock of stocks.filter(n => n > 0)) candidates.push({ stock, cap: null });
-  for (const cap of caps.filter(c => c.kits > 0)) candidates.push({ stock: 0, cap });
-  if (domain.includeCombined) for (const stock of stocks.filter(n => n > 0)) for (const cap of caps.filter(c => c.kits > 0)) candidates.push({ stock, cap });
+  const additions = stocks.filter(n => n > 0);
+  const capacities = caps.filter(c => c.kits > 0);
+  type Candidate = { stock: number; cap: typeof caps[number] | null };
+  const families: Record<string, Candidate[]> = {
+    unchanged: [{stock: 0, cap: null}],
+    stock: additions.map(stock => ({stock, cap: null})),
+    capacity: capacities.map(cap => ({stock: 0, cap})),
+    joint: domain.includeCombined ? capacities.flatMap(cap => additions.map(stock => ({stock, cap}))) : [],
+  };
+  const candidates: Candidate[] = [];
+  const familyCounts = Object.entries(families).map(([family, rows]) => ({family, declared: rows.length, evaluated: 0}));
+  for (let i = 0; candidates.length < limit; i++) {
+    let added = false;
+    for (const count of familyCounts) {
+      const row = families[count.family][i];
+      if (row && candidates.length < limit) {
+        candidates.push(row);
+        count.evaluated++;
+        added = true;
+      }
+    }
+    if (!added) break;
+  }
+  const declaredCandidateCount = familyCounts.reduce((n, f) => n + f.declared, 0);
   const baseById = new Map(base.allocations.map(a => [a.regionId, a]));
-  const results = candidates.slice(0, limit).map((candidate, index) => {
+  const results = candidates.map((candidate, index) => {
     const changed: PeriodInput = { ...input, stockKits: input.stockKits + candidate.stock, regions: input.regions.map(r =>
       r.centerId === candidate.cap?.centerId ? { ...r, capacityKits: r.capacityKits + candidate.cap.kits, status: 'open' } : { ...r }) };
     const result = optimizeAllocation(changed);
     if (!result.ok) throw new Error('Constructed intervention unexpectedly invalid');
-    const lowestCoverage = minimum(result);
+    const lowestCoverage = minimumCoverage(result);
     return { id: `candidate-${index}`, hypothetical: true as const, addedStockKits: candidate.stock,
       restoredCapacity: candidate.cap, changedInput: changed, result, lowestCoverage,
       usefulAllocationDelta: result.totalAllocatedKits - base.totalAllocatedKits,
@@ -61,18 +81,18 @@ export function interventionFrontier(input: PeriodInput, domain: InterventionDom
         unmetDemandDelta: a.unmetDemandKits - baseById.get(a.regionId)!.unmetDemandKits,
         coverageBefore: baseById.get(a.regionId)!.exactCoverage, coverageAfter: a.exactCoverage })),
       meetsTarget: !!target && (target.usefulKits === undefined || result.totalAllocatedKits >= target.usefulKits)
-        && (!f || (!!lowestCoverage && ratioCompare(lowestCoverage, f) >= 0)) };
+        && (!f || (!!lowestCoverage && compareCoverage(lowestCoverage, f) >= 0)) };
   });
   const dominates = (a: typeof results[number], b: typeof results[number]) => {
     const ca = a.restoredCapacity?.kits ?? 0, cb = b.restoredCapacity?.kits ?? 0;
-    const coverage = a.lowestCoverage && b.lowestCoverage ? ratioCompare(a.lowestCoverage, b.lowestCoverage) : 0;
+    const coverage = a.lowestCoverage && b.lowestCoverage ? compareCoverage(a.lowestCoverage, b.lowestCoverage) : 0;
     return a.addedStockKits <= b.addedStockKits && ca <= cb && a.result.totalAllocatedKits >= b.result.totalAllocatedKits && coverage >= 0
       && (a.addedStockKits < b.addedStockKits || ca < cb || a.result.totalAllocatedKits > b.result.totalAllocatedKits || coverage > 0);
   };
   const meets = results.filter(c => c.meetsTarget);
-  return { ok: true as const, hypothetical: true as const, base, baseMinimumCoverage: minimum(base),
+  return { ok: true as const, hypothetical: true as const, base, baseMinimumCoverage: minimumCoverage(base),
     objectives: ['maximize useful allocation kits', 'maximize minimum coverage over ALL positive-demand regions', 'minimize added food kits', 'minimize restored capacity kits'],
-    declaredCandidateCount: candidates.length, evaluatedCandidateCount: results.length, complete: results.length === candidates.length,
+    familyCounts, declaredCandidateCount, evaluatedCandidateCount: results.length, complete: results.length === declaredCandidateCount,
     results, frontierIds: results.filter(c => !results.some(other => dominates(other, c))).map(c => c.id),
     smallestTestedTargetIds: meets.filter(c => !meets.some(o => o.addedStockKits <= c.addedStockKits && (o.restoredCapacity?.kits ?? 0) <= (c.restoredCapacity?.kits ?? 0)
       && (o.addedStockKits < c.addedStockKits || (o.restoredCapacity?.kits ?? 0) < (c.restoredCapacity?.kits ?? 0)))).map(c => c.id) };

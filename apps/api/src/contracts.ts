@@ -9,15 +9,17 @@ const CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
 const occurredAt = z.string().datetime({ offset: true }).refine(v => Date.parse(v) <= Date.now() + CLOCK_SKEW_MS, 'Event time is in the future');
 const quantity = z.number().int().min(0).max(2147483647);
 const provenance = z.enum(['reported', 'simulated']);
-export const acceptRequest = z.object({ periodId: uuid, expectedRevision: quantity,
+// Plain shape (no object-level refinement) so other schemas and the OpenAPI generator can .pick() from it.
+export const acceptRequestShape = z.object({ periodId: uuid, expectedRevision: quantity,
   algorithm: z.enum(['srs-progressive-maxmin', 'hamilton-proportional', 'manual-override']), reason,
-  overrides: z.array(z.object({ regionId: text, newlyAllocatedKits: quantity }).strict()).max(100).optional() }).strict()
+  overrides: z.array(z.object({ regionId: text, newlyAllocatedKits: quantity }).strict()).max(100).optional() }).strict();
+export const acceptRequest = acceptRequestShape
   .refine(r => r.overrides === undefined || r.algorithm === 'manual-override', { path: ['overrides'], message: 'Overrides require the manual-override algorithm' });
 const rawRegion = z.object({ period_id: text, region_id: text, region_name: text, center_id: text,
   demand_kits: text, capacity_kits: text, prior_dispatched_kits: text, status: text, reported_or_simulated: text }).strict();
-const rawStock = z.object({ period_id: text, stock_kits: text, stock_type: z.literal('confirmed'), source: text, as_of_date: z.string().datetime({ offset: true }) }).strict();
+const rawStock = z.object({ period_id: text, stock_kits: text, stock_type: z.literal('confirmed'), source: text, as_of_date: z.union([z.iso.date(), z.string().datetime({ offset: true })]) }).strict();
 export const importRequest = z.object({ periodId: uuid, expectedRevision: quantity, provenance,
-  regions: z.array(rawRegion).min(1).max(100), stock: rawStock }).strict();
+  confirmMagnitudeWarnings: z.boolean().optional(), regions: z.array(rawRegion).min(1).max(100), stock: rawStock }).strict();
 export const eventRequest = z.object({ reservationId: uuid, eventKey: uuid,
   eventType: z.enum(['dispatch','receipt','collection','in_transit','loss_transit','loss_center','return','return_center']),
   quantityKits: quantity, reversesEventId: uuid.optional(), reason, source: text, reference: text,

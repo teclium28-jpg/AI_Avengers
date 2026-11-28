@@ -10,6 +10,7 @@ export * from "./optimization-reference.ts";
 export * from "./optimization-evaluator.ts";
 export * from "./optimization-comparison.ts";
 export * from "./interventions.ts";
+export * from "./service-target.ts";
 export * from "./reconciliation.ts";
 export * from "./decision.ts";
 export * from "./receipt-export.ts";

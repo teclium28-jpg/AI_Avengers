@@ -2,10 +2,14 @@
 
 FairShare is a food-bank decision-support prototype for planning, explaining, reconciling, and replanning distributions. The technical baseline is in [context.md](context.md) and the supplied FairShare Final Technical Plan PDF.
 
-This repository includes the team's browser demo, data preprocessing, allocation engines,
-local Hono health endpoint, and PostgreSQL schema/seed migrations. Hosted authentication,
-database API integration and authoritative acceptance remain unfinished. Browser demo
-receipts and reconciliation actions are simulated.
+The React application is integrated with the Hono backend for authenticated workspaces,
+confirmed inputs, authoritative acceptance, reservation-backed movements, reconciliation,
+reviews and replayable receipts. Hosted Supabase/Worker verification remains outstanding.
+See [integrated application setup](docs/integration-runbook.md) for the tested local workflow.
+
+For a complete synthetic rehearsal without hosted credentials, run `npm run dev:demo`
+and open http://127.0.0.1:5173. The login screen lists synthetic staff credentials.
+This uses disposable native PostgreSQL and never writes hosted data.
 
 ## Structure
 
@@ -41,6 +45,8 @@ In a second terminal, run `npm run dev:api`. The Vite development server proxies
 
 The API runs independently of the frontend build. Check `http://127.0.0.1:8787/api/v1/health` for liveness. See [local API and database setup](docs/local-api.md) for the token-protected Supabase transaction check and [integration decisions](docs/integration-contract.md) for shared types, stock accounting and acceptance/idempotency rules.
 
-No Supabase credentials are needed for this shell. Future secrets must stay in local environment files, not Git.
+Ordinary staff sign-in requires the public Supabase configuration and a configured API.
+The separate `dev:demo` harness supplies synthetic local identities. Secrets must stay
+in ignored local environment files or Worker secrets, never browser configuration or Git.
 
 Run `npm test` for workspace and database tests, or `npm run test:db` for the schema suite alone. See [database setup and guarantees](docs/database.md) before creating the hosted project or applying migrations.

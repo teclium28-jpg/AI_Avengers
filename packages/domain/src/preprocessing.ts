@@ -15,29 +15,57 @@ import type {
   StockType,
 } from "./types.ts";
 
-const SUSPICIOUS_MAGNITUDE = 100_000;
+export const SUSPICIOUS_MAGNITUDE = 100_000;
 
-/** Minimal dependency-free CSV parser: no quoted-comma support needed for this schema. */
+/** Spreadsheet CSV, including quoted newlines and doubled quotation marks. */
 export function parseCsv(text: string): Record<string, string>[] {
-  const lines = text
-    .split(/\r\n|\n|\r/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
-  if (lines.length === 0) return [];
-
-  const header = lines[0].split(",").map((cell) => cell.trim());
-  const rows: Record<string, string>[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cells = lines[i].split(",").map((cell) => cell.trim());
-    const row: Record<string, string> = {};
-    header.forEach((col, idx) => {
-      row[col] = cells[idx] ?? "";
-    });
-    rows.push(row);
+  const records: string[][] = [];
+  let cells: string[] = [],
+    field = "",
+    quoted = false,
+    closed = false;
+  function endField() {
+    cells.push(field.trim());
+    field = "";
+    closed = false;
   }
-  return rows;
+  function endRow() {
+    endField();
+    if (cells.length > 1 || cells[0]) records.push(cells);
+    cells = [];
+  }
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch !== '"') field += ch;
+      else if (text[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else {
+        quoted = false;
+        closed = true;
+      }
+    } else if (ch === ",") endField();
+    else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && text[i + 1] === "\n") i++;
+      endRow();
+    } else if (ch === '"' && !field.trim() && !closed) quoted = true;
+    else if (ch === '"' || (closed && ch.trim()))
+      throw new Error("Unexpected character in quoted CSV field.");
+    else field += ch;
+  }
+  if (quoted) throw new Error("Unclosed quote in CSV.");
+  endRow();
+  const [header, ...rows] = records;
+  if (!header) return [];
+  if (header.some((name) => !name) || new Set(header).size !== header.length)
+    throw new Error("CSV headers must be named and unique.");
+  return rows.map((row, i) => {
+    if (row.length > header.length)
+      throw new Error("Extra CSV values in record " + (i + 2));
+    return Object.fromEntries(header.map((name, j) => [name, row[j] ?? ""]));
+  });
 }
-
 function parseNonNegativeInt(
   raw: string,
   rowNum: number,
@@ -64,12 +92,12 @@ function parseNonNegativeInt(
     return null;
   }
   const value = Number(trimmed);
-  if (value < 0) {
+  if (!Number.isSafeInteger(value) || value < 0) {
     issues.push({
       kind: "invalid_quantity",
       row: rowNum,
       column,
-      message: `${column} = ${value} is negative; quantities must be non-negative whole kits`,
+      message: `${column} = ${value} is outside the non-negative safe whole-kit range`,
     });
     return null;
   }
@@ -123,10 +151,25 @@ export function cleanRegionRows(raw: RawRegionRow[]): CleanRegionsResult {
     const periodId = requireField(r.period_id, rowNum, "period_id", issues);
     const regionId = requireField(r.region_id, rowNum, "region_id", issues);
     const centerId = requireField(r.center_id, rowNum, "center_id", issues);
-    const regionNameRaw = requireField(r.region_name, rowNum, "region_name", issues);
+    const regionNameRaw = requireField(
+      r.region_name,
+      rowNum,
+      "region_name",
+      issues,
+    );
 
-    const demandKits = parseNonNegativeInt(r.demand_kits, rowNum, "demand_kits", issues);
-    const capacityKits = parseNonNegativeInt(r.capacity_kits, rowNum, "capacity_kits", issues);
+    const demandKits = parseNonNegativeInt(
+      r.demand_kits,
+      rowNum,
+      "demand_kits",
+      issues,
+    );
+    const capacityKits = parseNonNegativeInt(
+      r.capacity_kits,
+      rowNum,
+      "capacity_kits",
+      issues,
+    );
     const priorDispatchedKits = parseNonNegativeInt(
       r.prior_dispatched_kits,
       rowNum,
@@ -236,12 +279,28 @@ export function cleanStockRows(raw: RawStockRow[]): CleanStockResult {
     const rowNum = idx + 2;
 
     const periodId = requireField(r.period_id, rowNum, "period_id", issues);
-    const stockKits = parseNonNegativeInt(r.stock_kits, rowNum, "stock_kits", issues);
-    const stockTypeRaw = requireField(r.stock_type, rowNum, "stock_type", issues);
-    const source = (r.source ?? "").trim();
+    const stockKits = parseNonNegativeInt(
+      r.stock_kits,
+      rowNum,
+      "stock_kits",
+      issues,
+    );
+    const stockTypeRaw = requireField(
+      r.stock_type,
+      rowNum,
+      "stock_type",
+      issues,
+    );
+    const source = requireField(r.source, rowNum, "source", issues);
     const asOfDate = requireField(r.as_of_date, rowNum, "as_of_date", issues);
 
-    if (periodId === null || stockKits === null || stockTypeRaw === null || asOfDate === null) {
+    if (
+      periodId === null ||
+      stockKits === null ||
+      stockTypeRaw === null ||
+      source === null ||
+      asOfDate === null
+    ) {
       return;
     }
 
@@ -311,7 +370,10 @@ export function buildPeriodInput(
     return { input: null, issues };
   }
 
-  const totalPriorDispatched = regions.reduce((sum, r) => sum + r.priorDispatchedKits, 0);
+  const totalPriorDispatched = regions.reduce(
+    (sum, r) => sum + r.priorDispatchedKits,
+    0,
+  );
   if (totalPriorDispatched > confirmedStock.stockKits) {
     issues.push({
       kind: "impossible_balance",
